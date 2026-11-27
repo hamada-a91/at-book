@@ -12,6 +12,44 @@ class PaymentTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_dashboard_counts_only_unpaid_balances_of_booked_and_sent_invoices(): void
+    {
+        $data = TenantTestDataFactory::create('dashboard-open-invoices');
+        $token = auth('api')->login($data->user);
+        $headers = ['Authorization' => "Bearer {$token}"];
+
+        $this->withHeaders($headers)->getJson('/api/dashboard/open-invoices')
+            ->assertOk()->assertExactJson(['count' => 0, 'total' => 0]);
+
+        $invoices = [
+            ['booked', 9000, 2000],
+            ['sent', 4000, 0],
+            ['sent', 3000, 3000],
+            ['paid', 5000, 0],
+            ['cancelled', 8000, 0],
+        ];
+
+        foreach ($invoices as $index => [$status, $total, $paid]) {
+            $invoice = $data->invoice->replicate();
+            $invoice->fill([
+                'invoice_number' => 'DASH-'.($index + 1),
+                'status' => $status,
+                'total' => $total,
+                'amount_paid' => $paid,
+            ])->save();
+        }
+
+        $this->withHeaders($headers)->getJson('/api/dashboard/open-invoices')
+            ->assertOk()->assertExactJson(['count' => 2, 'total' => 11000]);
+
+        $other = TenantTestDataFactory::create('dashboard-other-tenant');
+        $other->invoice->update(['status' => 'booked']);
+        $otherToken = auth('api')->login($other->user);
+
+        $this->withHeaders(['Authorization' => "Bearer {$otherToken}"])->getJson('/api/dashboard/open-invoices')
+            ->assertOk()->assertExactJson(['count' => 1, 'total' => $other->invoice->total]);
+    }
+
     public function test_invoice_supports_partial_and_final_payment_then_reversal(): void
     {
         $data = TenantTestDataFactory::create('payments-invoice');

@@ -52,6 +52,7 @@ Route::middleware(['api', 'auth:api', \App\Http\Middleware\SetTenantFromUser::cl
         Route::get('/dashboard/summary', [DashboardController::class, 'summary']);
         Route::get('/dashboard/chart', [DashboardController::class, 'chart']);
         Route::get('/dashboard/recent-bookings', [DashboardController::class, 'recentBookings']);
+        Route::get('/dashboard/open-invoices', [DashboardController::class, 'openInvoices']);
 
         // Accounts
         Route::get('/accounts', [AccountController::class, 'index']);

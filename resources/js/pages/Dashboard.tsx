@@ -208,10 +208,8 @@ export function Dashboard() {
     const { data: openInvoicesData } = useQuery({
         queryKey: ['open-invoices'],
         queryFn: async () => {
-            const { data } = await axios.get('/api/invoices?status=sent');
-            const invoices = Array.isArray(data) ? data : (data?.data || []);
-            const total = invoices.reduce((sum: number, inv: any) => sum + (inv.total || 0), 0);
-            return { count: invoices.length, total };
+            const { data } = await axios.get<{ count: number; total: number }>('/api/dashboard/open-invoices');
+            return data;
         },
     });
 
@@ -378,7 +376,7 @@ export function Dashboard() {
                                 <p className="text-2xl font-bold text-slate-900 dark:text-white truncate">
                                     {new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format((openInvoicesData?.total || 0) / 100)}
                                 </p>
-                                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Offene Beträge</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">Offene Rechnungsbeträge</p>
                             </div>
                         </CardContent>
                     </Card>

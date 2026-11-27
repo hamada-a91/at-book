@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Concerns\HasTenantScope;
 use App\Http\Controllers\Controller;
+use App\Models\Invoice;
 use App\Modules\Accounting\Models\Account;
 use App\Modules\Accounting\Models\JournalEntry;
 use Illuminate\Http\JsonResponse;
@@ -10,6 +12,23 @@ use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
+    use HasTenantScope;
+
+    public function openInvoices(): JsonResponse
+    {
+        $totals = Invoice::query()
+            ->forTenant($this->getTenantOrFail()->id)
+            ->whereIn('status', ['booked', 'sent'])
+            ->whereColumn('total', '>', 'amount_paid')
+            ->selectRaw('COUNT(*) AS invoice_count, SUM(total - amount_paid) AS open_total')
+            ->first();
+
+        return response()->json([
+            'count' => (int) $totals->invoice_count,
+            'total' => (int) $totals->open_total,
+        ]);
+    }
+
     /**
      * Get dashboard summary with income, expenses, and profit
      */
