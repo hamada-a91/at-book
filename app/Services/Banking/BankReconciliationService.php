@@ -147,17 +147,13 @@ class BankReconciliationService
     private function bookCategory(BankTransaction $transaction, array $data): JournalEntry
     {
         $account = Account::where('tenant_id', $transaction->tenant_id)->findOrFail($data['account_id']);
-        // Eigenkapital (equity) zusätzlich erlaubt: Geldeingang -> Privateinlage/
-        // Kapitalrücklage, Geldabgang -> Privatentnahme. Die Buchungslogik unten
-        // (debit/credit gegen das Bankkonto) stimmt für equity genauso.
-        if (! in_array($account->type, ['expense', 'revenue', 'equity'], true)) {
-            throw new DomainException('Als Kategorie ist nur ein Aufwands-, Erlös- oder Eigenkapitalkonto erlaubt.');
-        }
-        if ($transaction->amount < 0 && ! in_array($account->type, ['expense', 'equity'], true)) {
-            throw new DomainException('Ausgaben müssen einem Aufwands- oder Eigenkapitalkonto (z.B. Privatentnahme) zugeordnet werden.');
-        }
-        if ($transaction->amount > 0 && ! in_array($account->type, ['revenue', 'equity'], true)) {
-            throw new DomainException('Einnahmen müssen einem Erlös- oder Eigenkapitalkonto (z.B. Privateinlage) zugeordnet werden.');
+        $bankAccountId = $this->paymentAccountId($transaction);
+        $allowedTypes = $transaction->amount < 0
+            ? ['expense', 'asset', 'liability', 'equity']
+            : ['expense', 'revenue', 'asset', 'liability', 'equity'];
+
+        if (! in_array($account->type, $allowedTypes, true) || $account->id === $bankAccountId) {
+            throw new DomainException('Dieses Sachkonto ist für den Bankumsatz nicht als Gegenkonto zulässig.');
         }
 
         $gross = $transaction->amount_abs;
@@ -169,9 +165,12 @@ class BankReconciliationService
         if ($taxAmount > 0 && ! $taxAccountId) {
             throw new DomainException('Bei Steuerbetrag muss ein Steuerkonto angegeben werden.');
         }
+        if ($taxAmount > 0 && (in_array($account->type, ['asset', 'liability'], true)
+            || ($transaction->amount > 0 && $account->type === 'expense'))) {
+            throw new DomainException('Für diese Zuordnung ist im Banking keine Steuerbuchung möglich.');
+        }
 
         $net = $gross - $taxAmount;
-        $bankAccountId = $this->paymentAccountId($transaction);
         $costCenterId = $data['cost_center_id'] ?? null;
         $costObjectId = $data['cost_object_id'] ?? null;
 

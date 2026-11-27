@@ -23,12 +23,12 @@ class ContactController extends Controller
         $tenant = $this->getTenantOrFail();
 
         $contacts = Contact::where('tenant_id', $tenant->id)
-            ->with(['customerAccount.journalEntryLines', 'vendorAccount.journalEntryLines'])
+            ->with(['customerAccount.journalEntryLines', 'vendorAccount.journalEntryLines', 'account'])
             ->orderBy('id', 'desc')
             ->get();
 
         return $contacts->map(function ($contact) {
-            $data = $contact->toArray();
+            $data = $contact->makeHidden('account')->toArray();
 
             $customerBalance = 0;
             $vendorBalance = 0;
@@ -72,7 +72,9 @@ class ContactController extends Controller
             // Net position: +80 (They owe us 80).
             // Formula: AssetBalance - LiabilityBalance.
 
-            $data['balance'] = $customerBalance - $vendorBalance;
+            $data['balance'] = $contact->type === 'other' && $contact->account
+                ? $this->calculateAccountBalance($contact->account)
+                : $customerBalance - $vendorBalance;
             $data['balance_formatted'] = $this->formatCurrency($data['balance']);
 
             return $data;

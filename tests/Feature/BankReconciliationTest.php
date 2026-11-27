@@ -165,6 +165,42 @@ class BankReconciliationTest extends TestCase
         $this->assertSame('unmatched', $next->fresh()->status);
     }
 
+    public function test_category_assignment_supports_refunds_and_balance_sheet_accounts(): void
+    {
+        $data = TenantTestDataFactory::create('bank-category-offsets');
+        $headers = $this->headersFor($data->user);
+
+        foreach ([
+            [2614, $data->accountExpense, 'credit'],
+            [-899, $data->accountDebitor, 'debit'],
+            [9, $data->accountKreditor, 'credit'],
+        ] as [$amount, $account, $side]) {
+            $transaction = $this->transaction($data, $amount, 'Finom-Abgleich '.$amount, 'Finom');
+            $this->withHeaders($headers)->postJson("/api/bank-transactions/{$transaction->id}/assign", [
+                'target_type' => 'category',
+                'account_id' => $account->id,
+            ])->assertOk()->assertJsonPath('status', 'matched');
+
+            $lines = JournalEntry::findOrFail($transaction->fresh()->journal_entry_id)->lines;
+            $this->assertSame($account->id, $lines->firstWhere('type', $side)->account_id);
+            $this->assertSame(abs($amount), (int) $lines->firstWhere('type', $side)->amount);
+            $this->assertSame($data->accountBank->id, $lines->firstWhere('type', $side === 'credit' ? 'debit' : 'credit')->account_id);
+        }
+    }
+
+    public function test_category_assignment_rejects_bank_account_as_its_own_counter_account(): void
+    {
+        $data = TenantTestDataFactory::create('bank-category-self');
+        $transaction = $this->transaction($data, 899, 'Bankkonto', 'Finom');
+
+        $this->withHeaders($this->headersFor($data->user))->postJson("/api/bank-transactions/{$transaction->id}/assign", [
+            'target_type' => 'category',
+            'account_id' => $data->accountBank->id,
+        ])->assertUnprocessable();
+
+        $this->assertSame('unmatched', $transaction->fresh()->status);
+    }
+
     public function test_direct_reversal_of_category_booking_releases_bank_transaction(): void
     {
         $data = TenantTestDataFactory::create('bank-category-direct-reversal');

@@ -15,7 +15,7 @@ import { ProjectSelector } from "@/components/ProjectSelector"
 import { CostCenterSelector } from "@/components/CostCenterSelector"
 import { Upload, Link2, Ban, RotateCcw, RefreshCw, Pencil, Save, X, Sparkles, Check, Receipt, FileText } from "lucide-react"
 
-type BankAccount = { id: number; name: string; bank_name: string }
+type BankAccount = { id: number; name: string; bank_name: string; account_id?: number | null }
 type Account = { id: number; code: string; name: string; type: string }
 type Invoice = { id: number; invoice_number: string; total: number; amount_paid: number; contact?: { name: string } }
 type Beleg = { id: number; document_number: string; amount: number; amount_paid: number; title: string }
@@ -100,6 +100,7 @@ export function BankingList() {
     useEffect(() => {
         if (!selectedTx) return
         setCategoryAmount(centsToInput(Math.abs(selectedTx.amount)))
+        setCategoryAccountId("")
         setCategoryTaxRate("0")
         setCategoryNote(selectedTx.purpose || "")
         setCategoryProjectId(undefined)
@@ -115,15 +116,17 @@ export function BankingList() {
         [belege]
     )
     const categoryAccounts = useMemo(() => {
-        // Eigenkapital (equity) immer erlaubt – z.B. Privateinlage/Kapitalrücklage
-        // bei Geldeingang, Privatentnahme bei Geldabgang.
-        if (!selectedTx) {
-            return accounts.filter((account) => ["expense", "revenue", "equity"].includes(account.type))
-        }
-        const allowed = selectedTx.amount < 0 ? ["expense", "equity"] : ["revenue", "equity"]
+        if (!selectedTx) return []
+        const bankLedgerId = bankAccounts.find((bank) => bank.id === selectedTx.bank_account_id)?.account_id
+        const allowed = selectedTx.amount < 0
+            ? ["expense", "asset", "liability", "equity"]
+            : ["expense", "revenue", "asset", "liability", "equity"]
 
-        return accounts.filter((account) => allowed.includes(account.type))
-    }, [accounts, selectedTx?.amount])
+        return accounts.filter((account) => account.id !== bankLedgerId && allowed.includes(account.type))
+    }, [accounts, bankAccounts, selectedTx])
+    const categoryAccount = categoryAccounts.find((account) => String(account.id) === categoryAccountId)
+    const categoryTaxDisabled = categoryAccount && (categoryAccount.type === "asset" || categoryAccount.type === "liability"
+        || (selectedTx && selectedTx.amount > 0 && categoryAccount.type === "expense"))
     const suggestionByTransactionId = useMemo(() => {
         const map = new Map<number, Suggestion>()
         suggestions.forEach((item) => {
@@ -575,17 +578,17 @@ export function BankingList() {
                                         <AccountSelector
                                             accounts={categoryAccounts}
                                             value={categoryAccountId}
-                                            onChange={setCategoryAccountId}
+                                            onChange={(id) => { setCategoryAccountId(id); setCategoryTaxRate("0") }}
                                             placeholder="Sachkonto suchen..."
                                         />
                                         <p className="mt-2 text-xs text-muted-foreground">
-                                            Bei Ausgaben werden Aufwandskonten gezeigt, bei Einnahmen Erlöskonten.
+                                            Für eine Aufwandserstattung wählen Sie das Sachkonto der ursprünglichen Ausgabe.
                                         </p>
                                     </div>
                                     <div className="grid gap-3 md:grid-cols-2">
                                         <div>
                                             <Label>Steuer</Label>
-                                            <Select value={categoryTaxRate} onValueChange={setCategoryTaxRate}>
+                                            <Select value={categoryTaxRate} onValueChange={setCategoryTaxRate} disabled={Boolean(categoryTaxDisabled)}>
                                                 <SelectTrigger><SelectValue /></SelectTrigger>
                                                 <SelectContent>{taxRateOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
                                             </Select>
@@ -612,7 +615,7 @@ export function BankingList() {
                                     {categoryTaxAccountMissing && <p className="text-sm text-red-600">Für diesen Steuersatz wurde kein Steuerkonto gefunden.</p>}
                                 </div>
                             )}
-                            <Button className="w-full" onClick={() => assign()} disabled={targetType === "category" ? !categoryAccountId || !!categoryTaxAccountMissing : !targetId}>Zuordnen</Button>
+                            <Button className="w-full" onClick={() => assign()} disabled={targetType === "category" ? !categoryAccount || !!categoryTaxAccountMissing : !targetId}>Zuordnen</Button>
                         </div>
                     </div>
                 )}
