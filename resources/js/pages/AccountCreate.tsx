@@ -23,6 +23,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 const accountSchema = z.object({
     code: z.string().min(4, 'Code muss mindestens 4 Zeichen lang sein').max(10),
@@ -34,6 +35,7 @@ const accountSchema = z.object({
 type AccountFormValues = z.infer<typeof accountSchema>;
 
 export function AccountCreate() {
+    const { showNotice } = useAppDialogs();
     const navigate = useNavigate();
     const { tenant } = useParams();
     const queryClient = useQueryClient();
@@ -63,7 +65,7 @@ export function AccountCreate() {
             navigate(`/${tenant}/accounts`);
         },
         onError: (error: Error) => {
-            alert('Fehler: ' + error.message);
+            showNotice('Fehler: ' + error.message);
         },
     });
 

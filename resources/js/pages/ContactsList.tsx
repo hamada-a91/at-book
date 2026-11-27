@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { ContactForm, ContactFormValues } from '@/components/ContactForm';
 import { Badge } from '@/components/ui/badge';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface Contact {
     id: number;
@@ -38,6 +39,7 @@ interface Contact {
 }
 
 export function ContactsList() {
+    const { showNotice } = useAppDialogs();
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [editContact, setEditContact] = useState<Contact | null>(null);
     const [viewContact, setViewContact] = useState<Contact | null>(null);
@@ -70,7 +72,7 @@ export function ContactsList() {
             setIsCreateOpen(false);
         },
         onError: (error: Error) => {
-            alert(error.message);
+            showNotice(error.message);
         },
     });
 
@@ -106,7 +108,7 @@ export function ContactsList() {
             setDeleteContact(null);
         },
         onError: (error: Error) => {
-            alert(error.message); // Simple alert for error
+            showNotice(error.message); // Simple alert for error
             setDeleteContact(null);
         }
     });

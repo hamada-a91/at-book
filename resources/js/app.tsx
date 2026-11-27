@@ -44,6 +44,7 @@ import Profile from './pages/Profile';
 import AdminDashboard from './pages/Admin/AdminDashboard';
 import { MainLayout } from '@/components/layout/main-layout';
 import { ThemeProvider } from '@/components/theme-provider';
+import { AppDialogsProvider } from '@/components/app-dialogs';
 import { useEffect, useState } from 'react';
 import axios from '@/lib/axios';
 import '../css/app.css';
@@ -261,7 +262,9 @@ const root = document.getElementById('app');
 if (root) {
     ReactDOM.createRoot(root).render(
         <React.StrictMode>
-            <App />
+            <AppDialogsProvider>
+                <App />
+            </AppDialogsProvider>
         </React.StrictMode>
     );
 }

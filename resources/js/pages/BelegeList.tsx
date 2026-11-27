@@ -11,8 +11,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Plus, FileText, Trash2, Eye, Edit, Search, Download, Upload, Send, Receipt, AlertCircle, Camera } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Beleg, BelegType, BelegStatus } from '@/types/beleg';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 export function BelegeList() {
+    const { confirmAction, showNotice } = useAppDialogs();
     const navigate = useNavigate();
     const { tenant } = useParams();
     const queryClient = useQueryClient();
@@ -87,15 +89,15 @@ export function BelegeList() {
         cancelled: 'Storniert',
     };
 
-    const handleDelete = (id: number) => {
-        if (confirm('Beleg wirklich löschen?')) {
-            deleteMutation.mutate(id);
+    const handleDelete = async (beleg: Beleg) => {
+        if (await confirmAction(`Beleg ${beleg.document_number} wirklich löschen?`, { label: 'Löschen', destructive: true })) {
+            deleteMutation.mutate(beleg.id);
         }
     };
 
-    const handleBook = (id: number) => {
-        if (confirm('Beleg jetzt buchen? Dies kann nicht rückgängig gemacht werden.')) {
-            bookMutation.mutate(id);
+    const handleBook = async (beleg: Beleg) => {
+        if (await confirmAction(`Beleg ${beleg.document_number} jetzt buchen? Dies kann nicht rückgängig gemacht werden.`, { label: 'Buchen' })) {
+            bookMutation.mutate(beleg.id);
         }
     };
 
@@ -143,7 +145,7 @@ export function BelegeList() {
             link.remove();
         } catch (error) {
             console.error('Download error:', error);
-            alert('Fehler beim Herunterladen der Datei');
+            showNotice('Fehler beim Herunterladen der Datei');
         }
     };
 
@@ -433,7 +435,7 @@ export function BelegeList() {
                                                             size="icon"
                                                             variant="ghost"
                                                             className="h-8 w-8 text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20"
-                                                            onClick={() => handleBook(beleg.id)}
+                                                            onClick={() => handleBook(beleg)}
                                                             disabled={bookMutation.isPending}
                                                             title="Buchen"
                                                         >
@@ -452,7 +454,7 @@ export function BelegeList() {
                                                             size="icon"
                                                             variant="ghost"
                                                             className="h-8 w-8 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20"
-                                                            onClick={() => handleDelete(beleg.id)}
+                                                            onClick={() => handleDelete(beleg)}
                                                             disabled={deleteMutation.isPending}
                                                             title="Löschen"
                                                         >

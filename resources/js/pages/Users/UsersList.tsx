@@ -12,15 +12,10 @@ import {
     TableRow,
 } from '@/components/ui/table';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
-// Removed unused imports
-// Removed useToast as it is not available currently.
-// Checking toast usage. The user said "similar modern ui component". Shadcn uses useToast mostly.
-// If useToast is not found, I'll assume standard window.alert or log for now, but commonly Shadcn installs it.
-// I'll check components/ui directory, didn't see use-toast in the previous listing.
-// "toaster.tsx" or "toast.tsx" might exist. "ui" dir listing didn't show it.
-// I'll proceed without toast for now or use simple alert or console.
+import { useAppDialogs } from '@/components/app-dialogs';
 
 export default function UsersList() {
+    const { confirmAction, showNotice } = useAppDialogs();
     const [users, setUsers] = useState<User[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [selectedUser, setSelectedUser] = useState<User | null>(null);
@@ -48,13 +43,13 @@ export default function UsersList() {
     };
 
     const handleDelete = async (user: User) => {
-        if (confirm(`Are you sure you want to delete ${user.name}?`)) {
+        if (await confirmAction(`Are you sure you want to delete ${user.name}?`, { label: 'Delete', destructive: true })) {
             try {
                 await userService.deleteUser(user.id);
                 loadUsers();
             } catch (error) {
                 console.error('Failed to delete user', error);
-                alert('Failed to delete user. You might not have permission.');
+                showNotice('Failed to delete user. You might not have permission.');
             }
         }
     };

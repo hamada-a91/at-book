@@ -8,10 +8,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface Dimension { id: number; code: string; name: string; active: boolean; }
 
 function DimensionManager({ resource, singular }: { resource: 'cost-centers' | 'cost-objects'; singular: string }) {
+    const { showNotice } = useAppDialogs();
     const { tenant } = useParams<{ tenant: string }>();
     const queryClient = useQueryClient();
     const [code, setCode] = useState('');
@@ -33,7 +35,7 @@ function DimensionManager({ resource, singular }: { resource: 'cost-centers' | '
     const deleteMutation = useMutation({
         mutationFn: async (id: number) => axios.delete(`/api/${resource}/${id}`),
         onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
-        onError: (e: any) => alert(e?.response?.data?.error ?? 'Kann nicht gelöscht werden (in Buchungen verwendet → deaktivieren).'),
+        onError: (e: any) => showNotice(e?.response?.data?.error ?? 'Kann nicht gelöscht werden (in Buchungen verwendet → deaktivieren).'),
     });
 
     return (

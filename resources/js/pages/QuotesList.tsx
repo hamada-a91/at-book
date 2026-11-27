@@ -10,6 +10,7 @@ import { Plus, FileText, Trash2, Send, CheckCircle, FileCheck, Edit, Search, Dow
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { SendEmailModal, EmailData } from '@/components/SendEmailModal';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface Quote {
     id: number;
@@ -26,6 +27,7 @@ interface Quote {
 }
 
 export function QuotesList() {
+    const { confirmAction, showNotice } = useAppDialogs();
     const navigate = useNavigate();
     const { tenant } = useParams();
     const queryClient = useQueryClient();
@@ -109,8 +111,8 @@ export function QuotesList() {
         ordered: 'In Auftrag',
     };
 
-    const handleDelete = (id: number) => {
-        if (confirm('Angebot wirklich löschen?')) {
+    const handleDelete = async (id: number) => {
+        if (await confirmAction('Angebot wirklich löschen?', { label: 'Löschen', destructive: true })) {
             deleteMutation.mutate(id);
         }
     };
@@ -171,7 +173,7 @@ export function QuotesList() {
             // Open send email modal
             setSendEmailModalOpen(true);
         } catch (error) {
-            alert('Fehler beim Speichern der Email');
+            showNotice('Fehler beim Speichern der Email');
         }
     };
 
@@ -189,7 +191,7 @@ export function QuotesList() {
             link.click();
             link.remove();
         } catch (error) {
-            alert('Fehler beim Herunterladen des PDFs');
+            showNotice('Fehler beim Herunterladen des PDFs');
         }
     };
 
@@ -206,18 +208,18 @@ export function QuotesList() {
             // Clean up the URL after a delay
             setTimeout(() => window.URL.revokeObjectURL(url), 100);
         } catch (error) {
-            alert('Fehler beim Öffnen der PDF-Vorschau');
+            showNotice('Fehler beim Öffnen der PDF-Vorschau');
         }
     };
 
-    const handleAccept = (id: number) => {
-        if (confirm('Angebot als akzeptiert markieren?')) {
+    const handleAccept = async (id: number) => {
+        if (await confirmAction('Angebot als akzeptiert markieren?', { label: 'Als akzeptiert markieren' })) {
             acceptMutation.mutate(id);
         }
     };
 
-    const handleCreateOrder = (id: number) => {
-        if (confirm('Auftrag aus diesem Angebot erstellen?')) {
+    const handleCreateOrder = async (id: number) => {
+        if (await confirmAction('Auftrag aus diesem Angebot erstellen?', { label: 'Auftrag erstellen' })) {
             createOrderMutation.mutate(id);
         }
     };

@@ -29,6 +29,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface JournalEntry {
     id: number;
@@ -83,6 +84,7 @@ const statusVariants: Record<string, "default" | "secondary" | "destructive" | "
 };
 
 export function JournalList() {
+    const { confirmAction, showNotice } = useAppDialogs();
     const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'posted'>('all');
     const [searchQuery, setSearchQuery] = useState('');
     const { tenant } = useParams();
@@ -128,7 +130,7 @@ export function JournalList() {
             setDimSaved(true);
             window.setTimeout(() => setDimSaved(false), 2500);
         },
-        onError: (e: any) => alert(e?.response?.data?.error ?? 'Zuordnung konnte nicht gespeichert werden.'),
+        onError: (e: any) => showNotice(e?.response?.data?.error ?? 'Zuordnung konnte nicht gespeichert werden.'),
     });
 
     // SPEC-05 (Teil B): Standard-Vorschlag für "Zeitraum festschreiben" ist der
@@ -186,11 +188,11 @@ export function JournalList() {
         onSuccess: (data: { locked_count: number; books_locked_until: string }) => {
             queryClient.invalidateQueries({ queryKey: ['bookings'] });
             setShowLockPeriodDialog(false);
-            alert(`✅ Zeitraum bis ${formatDate(data.books_locked_until)} festgeschrieben. ${data.locked_count} Buchung(en) festgeschrieben.`);
+            showNotice(`✅ Zeitraum bis ${formatDate(data.books_locked_until)} festgeschrieben. ${data.locked_count} Buchung(en) festgeschrieben.`);
         },
         onError: (error: any) => {
             const message = error.response?.data?.error || error.message;
-            alert('❌ Fehler beim Festschreiben: ' + message);
+            showNotice('❌ Fehler beim Festschreiben: ' + message);
         },
     });
 
@@ -201,10 +203,10 @@ export function JournalList() {
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['bookings'] });
-            alert('✅ Buchung erfolgreich gebucht!');
+            showNotice('✅ Buchung erfolgreich gebucht!');
         },
         onError: (error: Error) => {
-            alert('❌ Fehler: ' + error.message);
+            showNotice('❌ Fehler: ' + error.message);
         },
     });
 
@@ -216,27 +218,27 @@ export function JournalList() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['bookings'] });
             setSelectedBooking(null);
-            alert('✅ Stornobuchung erfolgreich erstellt!');
+            showNotice('✅ Stornobuchung erfolgreich erstellt!');
         },
         onError: (error: Error) => {
-            alert('❌ Fehler: ' + error.message);
+            showNotice('❌ Fehler: ' + error.message);
         },
     });
 
-    const handleLock = (id: number) => {
-        if (confirm('⚠️ Buchung wirklich buchen?\n\nNach dem Buchen (GoBD-Konformität):\n- Buchung kann nicht mehr geändert werden\n- Nur Stornierung möglich')) {
+    const handleLock = async (id: number) => {
+        if (await confirmAction('⚠️ Buchung wirklich buchen?\n\nNach dem Buchen (GoBD-Konformität):\n- Buchung kann nicht mehr geändert werden\n- Nur Stornierung möglich', { label: 'Buchen' })) {
             lockMutation.mutate(id);
         }
     };
 
-    const handleReverse = (booking: JournalEntry) => {
+    const handleReverse = async (booking: JournalEntry) => {
         // Check if already cancelled
         if (booking.status === 'cancelled') {
-            alert('❌ Diese Buchung wurde bereits storniert.');
+            showNotice('❌ Diese Buchung wurde bereits storniert.');
             return;
         }
 
-        if (confirm(`⚠️ Buchung "${booking.description}" wirklich stornieren?\n\nDies erstellt eine Gegenbuchung.`)) {
+        if (await confirmAction(`⚠️ Buchung "${booking.description}" wirklich stornieren?\n\nDies erstellt eine Gegenbuchung.`, { label: 'Stornieren', destructive: true })) {
             reverseMutation.mutate(booking.id);
         }
     };
@@ -825,8 +827,8 @@ export function JournalList() {
                             Abbrechen
                         </Button>
                         <Button
-                            onClick={() => {
-                                if (confirm(`⚠️ Zeitraum bis ${formatDate(lockUntilDate)} unwiderruflich festschreiben?\n\n${affectedDraftsCount} Entwurf/Entwürfe werden festgeschrieben.`)) {
+                            onClick={async () => {
+                                if (await confirmAction(`⚠️ Zeitraum bis ${formatDate(lockUntilDate)} unwiderruflich festschreiben?\n\n${affectedDraftsCount} Entwurf/Entwürfe werden festgeschrieben.`, { label: 'Festschreiben' })) {
                                     lockPeriodMutation.mutate(lockUntilDate);
                                 }
                             }}

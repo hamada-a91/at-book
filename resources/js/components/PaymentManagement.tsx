@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { AccountSelector } from '@/components/AccountSelector';
 import { CreditCard, RotateCcw } from 'lucide-react';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 type Props = {
     resource: 'invoices' | 'belege';
@@ -34,6 +35,7 @@ const formatCurrency = (cents: number) => new Intl.NumberFormat('de-DE', {
 const toCents = (value: string) => Math.round((Number.parseFloat(value.replace(',', '.')) || 0) * 100);
 
 export function PaymentManagement(props: Props) {
+    const { confirmAction } = useAppDialogs();
     const queryClient = useQueryClient();
     const [amount, setAmount] = useState('');
     const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
@@ -156,7 +158,11 @@ export function PaymentManagement(props: Props) {
                                                 className="shrink-0 gap-1.5"
                                                 title="Zahlung stornieren"
                                                 disabled={reverseMutation.isPending}
-                                                onClick={() => confirm('Zahlung per Generalumkehr stornieren?') && reverseMutation.mutate(payment.id)}
+                                                onClick={async () => {
+                                                    if (await confirmAction('Zahlung per Generalumkehr stornieren?', { label: 'Stornieren', destructive: true })) {
+                                                        reverseMutation.mutate(payment.id);
+                                                    }
+                                                }}
                                             >
                                                 <RotateCcw className="h-4 w-4" />
                                                 Zahlung stornieren

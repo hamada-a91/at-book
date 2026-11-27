@@ -10,6 +10,7 @@ import { Plus, FileText, Trash2, Send, Euro, Eye, Edit, Search, Package } from '
 import { Badge } from '@/components/ui/badge';
 import { SendEmailModal, EmailData } from '@/components/SendEmailModal';
 import { PaymentManagement } from '@/components/PaymentManagement';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface Invoice {
     id: number;
@@ -32,6 +33,7 @@ interface Invoice {
 }
 
 export function InvoicesList() {
+    const { confirmAction } = useAppDialogs();
     const navigate = useNavigate();
     const { tenant } = useParams();
     const queryClient = useQueryClient();
@@ -110,15 +112,15 @@ export function InvoicesList() {
         cancelled: 'Storniert',
     };
 
-    const handleDelete = (id: number) => {
-        if (confirm('Rechnung wirklich löschen?')) {
-            deleteMutation.mutate(id);
+    const handleDelete = async (invoice: Invoice) => {
+        if (await confirmAction(`Rechnung ${invoice.invoice_number} wirklich löschen?`, { label: 'Löschen', destructive: true })) {
+            deleteMutation.mutate(invoice.id);
         }
     };
 
-    const handleBook = (id: number) => {
-        if (confirm('Rechnung jetzt buchen? Dies kann nicht rückgängig gemacht werden.')) {
-            bookMutation.mutate(id);
+    const handleBook = async (invoice: Invoice) => {
+        if (await confirmAction(`Rechnung ${invoice.invoice_number} jetzt buchen? Dies kann nicht rückgängig gemacht werden.`, { label: 'Buchen' })) {
+            bookMutation.mutate(invoice.id);
         }
     };
 
@@ -313,7 +315,7 @@ export function InvoicesList() {
                                                             size="icon"
                                                             variant="ghost"
                                                             className="h-8 w-8 text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20"
-                                                            onClick={() => handleBook(invoice.id)}
+                                                            onClick={() => handleBook(invoice)}
                                                             disabled={bookMutation.isPending}
                                                             title="Buchen"
                                                         >
@@ -332,7 +334,7 @@ export function InvoicesList() {
                                                             size="icon"
                                                             variant="ghost"
                                                             className="h-8 w-8 text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/20"
-                                                            onClick={() => handleDelete(invoice.id)}
+                                                            onClick={() => handleDelete(invoice)}
                                                             disabled={deleteMutation.isPending}
                                                             title="Löschen"
                                                         >

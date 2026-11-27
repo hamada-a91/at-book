@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Building2, Calendar, Check, Package, Plus } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface AccountPlanStatus {
     initialized: boolean;
@@ -23,6 +24,7 @@ interface MissingAccount {
 }
 
 export function AccountPlanManagement() {
+    const { showNotice } = useAppDialogs();
     const [status, setStatus] = useState<AccountPlanStatus | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [showExtendDialog, setShowExtendDialog] = useState(false);
@@ -84,14 +86,14 @@ export function AccountPlanManagement() {
                 add_business_models: selectedModels
             });
 
-            alert(`Erfolg! ${data.added_accounts} neue Konten hinzugefügt.`);
+            showNotice(`Erfolg! ${data.added_accounts} neue Konten hinzugefügt.`);
             setShowExtendDialog(false);
             setSelectedModels([]);
             setPreviewModel(null);
             setMissingAccounts([]);
             fetchStatus();
         } catch (error: any) {
-            alert(error.response?.data?.message || 'Fehler beim Erweitern');
+            showNotice(error.response?.data?.message || 'Fehler beim Erweitern');
         } finally {
             setIsExtending(false);
         }

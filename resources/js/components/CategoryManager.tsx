@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Plus, Trash2, Edit2, Save, X } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface Category {
     id: number;
@@ -27,6 +28,7 @@ interface CategoryManagerProps {
 }
 
 export function CategoryManager({ open, onOpenChange }: CategoryManagerProps) {
+    const { confirmAction } = useAppDialogs();
     const queryClient = useQueryClient();
     const [editingId, setEditingId] = useState<number | null>(null);
     const [newCategoryName, setNewCategoryName] = useState('');
@@ -206,8 +208,8 @@ export function CategoryManager({ open, onOpenChange }: CategoryManagerProps) {
                                                     size="icon"
                                                     variant="ghost"
                                                     className="h-8 w-8 hover:text-red-600"
-                                                    onClick={() => {
-                                                        if (confirm('Möchten Sie diese Kategorie wirklich löschen?')) {
+                                                    onClick={async () => {
+                                                        if (await confirmAction('Möchten Sie diese Kategorie wirklich löschen?', { label: 'Löschen', destructive: true })) {
                                                             deleteMutation.mutate(category.id);
                                                         }
                                                     }}

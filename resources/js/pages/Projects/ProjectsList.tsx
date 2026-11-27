@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/select';
 import { ContactSelector } from '@/components/ContactSelector';
 import { formatCurrency } from '@/lib/currency';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface Project {
     id: number;
@@ -33,6 +34,7 @@ const statusLabels: Record<string, { label: string; color: string }> = {
 };
 
 export function ProjectsList() {
+    const { confirmAction, showNotice } = useAppDialogs();
     const { tenant } = useParams<{ tenant: string }>();
     const queryClient = useQueryClient();
     const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -77,7 +79,7 @@ export function ProjectsList() {
     const deleteMutation = useMutation({
         mutationFn: async (id: number) => axios.delete(`/api/projects/${id}`),
         onSuccess: () => queryClient.invalidateQueries({ queryKey: ['projects'] }),
-        onError: (e: any) => alert(e?.response?.data?.error ?? 'Projekt kann nicht gelöscht werden.'),
+        onError: (e: any) => showNotice(e?.response?.data?.error ?? 'Projekt kann nicht gelöscht werden.'),
     });
 
     return (
@@ -144,10 +146,10 @@ export function ProjectsList() {
                                     variant="ghost"
                                     size="sm"
                                     className="opacity-0 group-hover:opacity-100 transition-opacity"
-                                    onClick={(e) => {
+                                    onClick={async (e) => {
                                         e.preventDefault();
                                         e.stopPropagation();
-                                        if (confirm(`Projekt "${p.name}" löschen?`)) deleteMutation.mutate(p.id);
+                                        if (await confirmAction(`Projekt "${p.name}" löschen?`, { label: 'Löschen', destructive: true })) deleteMutation.mutate(p.id);
                                     }}
                                 >
                                     <Trash2 className="h-4 w-4 text-red-600" />

@@ -27,8 +27,10 @@ import { Label } from '@/components/ui/label';
 import axios from '@/lib/axios';
 import { format } from 'date-fns';
 import { Users, Building, Bug, Ticket, Lock, Unlock, Trash2, Plus } from 'lucide-react';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 export default function AdminDashboard() {
+    const { confirmAction, showNotice } = useAppDialogs();
     const [stats, setStats] = useState({ tenants_count: 0, users_count: 0, bugs_count: 0 });
     const [tenants, setTenants] = useState<any[]>([]);
     const [users, setUsers] = useState<any[]>([]);
@@ -76,24 +78,24 @@ export default function AdminDashboard() {
     };
 
     const handleBlockUser = async (userId: number) => {
-        if (!confirm('Are you sure you want to block this user?')) return;
+        if (!await confirmAction('Are you sure you want to block this user?', { label: 'Block', destructive: true })) return;
         try {
             await axios.post(`/api/admin/users/${userId}/block`);
             loadData(); // Reload to update status
         } catch (error) {
             console.error('Failed to block user', error);
-            alert('Failed to block user');
+            showNotice('Failed to block user');
         }
     };
 
     const handleUnblockUser = async (userId: number) => {
-        if (!confirm('Are you sure you want to unblock this user?')) return;
+        if (!await confirmAction('Are you sure you want to unblock this user?', { label: 'Unblock' })) return;
         try {
             await axios.post(`/api/admin/users/${userId}/unblock`);
             loadData(); // Reload to update status
         } catch (error) {
             console.error('Failed to unblock user', error);
-            alert('Failed to unblock user');
+            showNotice('Failed to unblock user');
         }
     };
 
@@ -107,14 +109,14 @@ export default function AdminDashboard() {
             setSerials(Array.isArray(serialsRes.data) ? serialsRes.data : []);
         } catch (error) {
             console.error('Failed to generate serials', error);
-            alert('Failed to generate serials');
+            showNotice('Failed to generate serials');
         } finally {
             setIsGenerating(false);
         }
     };
 
     const handleDeleteSerial = async (id: number) => {
-        if (!confirm('Are you sure you want to delete this serial number?')) return;
+        if (!await confirmAction('Are you sure you want to delete this serial number?', { label: 'Delete', destructive: true })) return;
         try {
             await axios.delete(`/api/admin/serial-numbers/${id}`);
             const serialsRes = await axios.get('/api/admin/serial-numbers');

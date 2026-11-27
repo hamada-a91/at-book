@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { ArrowLeft, Edit, Trash2, FileText, Package, Euro, Calendar, User, Download, Printer, Eye, Receipt, Send } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
 import { SendEmailModal, EmailData } from '@/components/SendEmailModal';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface OrderLine {
     id: number;
@@ -45,6 +46,7 @@ interface Order {
 }
 
 export function OrderDetail() {
+    const { confirmAction } = useAppDialogs();
     const navigate = useNavigate();
     const { tenant, id } = useParams<{ tenant: string; id: string }>();
     const queryClient = useQueryClient();
@@ -68,8 +70,8 @@ export function OrderDetail() {
         },
     });
 
-    const handleDelete = () => {
-        if (confirm('Auftrag wirklich löschen?')) {
+    const handleDelete = async () => {
+        if (await confirmAction('Auftrag wirklich löschen?', { label: 'Löschen', destructive: true })) {
             deleteMutation.mutate();
         }
     };

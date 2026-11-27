@@ -9,8 +9,10 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { ArrowLeft, Edit, Trash2, Send, Download, FileText, Calendar, Euro, Receipt, Eye, AlertCircle } from 'lucide-react';
 import { Beleg } from '@/types/beleg';
 import { PaymentManagement } from '@/components/PaymentManagement';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 export function BelegView() {
+    const { confirmAction, showNotice } = useAppDialogs();
     const navigate = useNavigate();
     const { tenant, id } = useParams<{ tenant: string; id: string }>();
     const queryClient = useQueryClient();
@@ -63,14 +65,14 @@ export function BelegView() {
         },
     });
 
-    const handleDelete = () => {
-        if (confirm('Beleg wirklich löschen?')) {
+    const handleDelete = async () => {
+        if (beleg && await confirmAction(`Beleg ${beleg.document_number} wirklich löschen?`, { label: 'Löschen', destructive: true })) {
             deleteMutation.mutate();
         }
     };
 
-    const handleBook = () => {
-        if (confirm('Beleg jetzt buchen? Dies kann nicht rückgängig gemacht werden.')) {
+    const handleBook = async () => {
+        if (beleg && await confirmAction(`Beleg ${beleg.document_number} jetzt buchen? Dies kann nicht rückgängig gemacht werden.`, { label: 'Buchen' })) {
             bookMutation.mutate();
         }
     };
@@ -117,7 +119,7 @@ export function BelegView() {
                 message = error.message;
             }
 
-            alert(message);
+            showNotice(message);
         }
     };
 

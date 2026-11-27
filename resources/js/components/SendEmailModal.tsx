@@ -6,6 +6,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Send, Mail, FileText, Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface SendEmailModalProps {
     open: boolean;
@@ -44,6 +45,7 @@ export function SendEmailModal({
     onSend,
     isPending = false,
 }: SendEmailModalProps) {
+    const { showNotice } = useAppDialogs();
     const labels = documentLabels[documentType];
 
     const [emailData, setEmailData] = useState<EmailData>({
@@ -104,7 +106,7 @@ Mit freundlichen Grüßen`;
 
     const handleSend = async () => {
         if (!emailData.to) {
-            alert('Bitte geben Sie eine E-Mail-Adresse ein.');
+            showNotice('Bitte geben Sie eine E-Mail-Adresse ein.');
             return;
         }
         await onSend(emailData);

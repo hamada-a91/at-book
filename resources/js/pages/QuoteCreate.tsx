@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Plus, Trash2, UserPlus, ArrowLeft, Save, X, Calendar, FileText, Eye, Edit, Euro, Package } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { ProductSelector } from '@/components/ProductSelector';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface Contact {
     id: number;
@@ -39,6 +40,7 @@ interface QuoteLine {
 
 
 export function QuoteCreate() {
+    const { showNotice } = useAppDialogs();
     const navigate = useNavigate();
     const { tenant, id } = useParams();
     const queryClient = useQueryClient();
@@ -200,7 +202,7 @@ export function QuoteCreate() {
                 });
                 contactId = newContact.id;
             } catch (error) {
-                alert('Fehler beim Erstellen des Kunden');
+                showNotice('Fehler beim Erstellen des Kunden');
                 return;
             }
         }
@@ -828,7 +830,7 @@ export function QuoteCreate() {
                                             if (canShowPreview()) {
                                                 setShowPreview(true);
                                             } else {
-                                                alert('Bitte füllen Sie alle Pflichtfelder aus (Kunde, Beschreibung).');
+                                                showNotice('Bitte füllen Sie alle Pflichtfelder aus (Kunde, Beschreibung).');
                                             }
                                         }}
                                         className="gap-2 bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-700 hover:to-cyan-700 text-white shadow-lg shadow-indigo-500/30"

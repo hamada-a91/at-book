@@ -37,6 +37,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface LockStatus {
     books_locked_until: string | null;
@@ -108,6 +109,7 @@ const bookingSchema = z.object({
 type BookingFormValues = z.infer<typeof bookingSchema>;
 
 export function BookingCreate() {
+    const { showNotice } = useAppDialogs();
     const navigate = useNavigate();
     const { tenant } = useParams();
     const queryClient = useQueryClient();
@@ -242,7 +244,7 @@ export function BookingCreate() {
             queryClient.invalidateQueries({ queryKey: ['belege'] });
         },
         onError: (error: any) => {
-            alert(error.response?.data?.message || 'OCR-Upload fehlgeschlagen. Bitte Beleg manuell zuordnen.');
+            showNotice(error.response?.data?.message || 'OCR-Upload fehlgeschlagen. Bitte Beleg manuell zuordnen.');
         },
     });
 
@@ -417,14 +419,14 @@ export function BookingCreate() {
             navigate(`/${tenant}/bookings`);
         },
         onError: (error: Error) => {
-            alert('Fehler: ' + error.message);
+            showNotice('Fehler: ' + error.message);
         },
     });
 
     const onSubmit = (data: BookingFormValues) => {
         // Validate that Beleg step is completed
         if (belegStep !== 'complete') {
-            alert('Bitte wählen Sie zuerst eine Beleg-Option aus.');
+            showNotice('Bitte wählen Sie zuerst eine Beleg-Option aus.');
             return;
         }
         createMutation.mutate(data);
@@ -449,30 +451,30 @@ export function BookingCreate() {
 
         // Validation
         if (!contact_id || !contra_account_id || !gross_amount) {
-            alert('Bitte füllen Sie alle Pflichtfelder aus.');
+            showNotice('Bitte füllen Sie alle Pflichtfelder aus.');
             return;
         }
 
         if (is_paid && !payment_account_id) {
-            alert('Bitte wählen Sie ein Zahlungskonto (Kasse/Bank).');
+            showNotice('Bitte wählen Sie ein Zahlungskonto (Kasse/Bank).');
             return;
         }
 
         const selectedContact = contacts?.find(c => String(c.id) === contact_id);
         if (!selectedContact) {
-            alert('Kontakt nicht gefunden.');
+            showNotice('Kontakt nicht gefunden.');
             return;
         }
 
         // Check if ANY account is assigned (support for dual accounts)
         if (!selectedContact.account_id && !selectedContact.customer_account_id && !selectedContact.vendor_account_id && selectedContact.type !== 'other') {
-            alert('Kontakt hat kein zugeordnetes Konto.');
+            showNotice('Kontakt hat kein zugeordnetes Konto.');
             return;
         }
 
         const grossNum = parseFloat(gross_amount);
         if (isNaN(grossNum) || grossNum <= 0) {
-            alert('Ungültiger Bruttobetrag.');
+            showNotice('Ungültiger Bruttobetrag.');
             return;
         }
 
@@ -530,7 +532,7 @@ export function BookingCreate() {
         const accountId = getAccountId(selectedContact, transactionType);
 
         if (!accountId && transactionType !== 'other') {
-            alert('Kontakt hat kein passendes Konto (Debitor/Kreditor) zugeordnet.');
+            showNotice('Kontakt hat kein passendes Konto (Debitor/Kreditor) zugeordnet.');
             return;
         }
 
@@ -1074,7 +1076,7 @@ export function BookingCreate() {
                                             onClick={() => {
                                                 // Validate required fields
                                                 if (!newBelegData.title || !newBelegData.document_date) {
-                                                    alert('Bitte füllen Sie alle Pflichtfelder aus (Titel, Datum)');
+                                                    showNotice('Bitte füllen Sie alle Pflichtfelder aus (Titel, Datum)');
                                                     return;
                                                 }
                                                 setBelegStep('complete');
@@ -1551,7 +1553,7 @@ export function BookingCreate() {
                                         const file = e.target.files?.[0];
                                         if (file) {
                                             // TODO: Implement file upload
-                                            alert('Datei-Upload wird implementiert: ' + file.name);
+                                            showNotice('Datei-Upload wird implementiert: ' + file.name);
                                             setShowBelegDialog(false);
                                             setBelegStep('complete');
                                         }

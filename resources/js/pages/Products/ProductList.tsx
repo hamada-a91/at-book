@@ -29,6 +29,7 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog";
 import { InventoryHistory } from "@/components/InventoryHistory";
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface Product {
     id: number;
@@ -49,6 +50,7 @@ interface Product {
 }
 
 export default function ProductList() {
+    const { confirmAction } = useAppDialogs();
     const { tenant } = useParams();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
@@ -92,8 +94,8 @@ export default function ProductList() {
         },
     });
 
-    const handleDelete = (id: number, name: string) => {
-        if (confirm(`Möchten Sie "${name}" wirklich löschen?`)) {
+    const handleDelete = async (id: number, name: string) => {
+        if (await confirmAction(`Möchten Sie "${name}" wirklich löschen?`, { label: 'Löschen', destructive: true })) {
             deleteMutation.mutate(id);
         }
     };

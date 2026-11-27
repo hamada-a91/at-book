@@ -19,6 +19,7 @@ import { BankAccountForm, BankAccountFormValues } from '@/components/BankAccount
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface BankTransaction {
     id: number;
@@ -63,6 +64,7 @@ const accountTypeStyles: Record<string, string> = {
 };
 
 export function BankAccountsList() {
+    const { showNotice } = useAppDialogs();
     const { tenant } = useParams<{ tenant: string }>();
     const [isCreateOpen, setIsCreateOpen] = useState(false);
     const [editAccount, setEditAccount] = useState<BankAccount | null>(null);
@@ -104,7 +106,7 @@ export function BankAccountsList() {
             setIsCreateOpen(false);
         },
         onError: (error: Error) => {
-            alert(error.message);
+            showNotice(error.message);
         },
     });
 
@@ -139,7 +141,7 @@ export function BankAccountsList() {
             setDeleteAccount(null);
         },
         onError: (error: Error) => {
-            alert(error.message);
+            showNotice(error.message);
             setDeleteAccount(null);
         }
     });

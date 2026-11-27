@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AuditTrail } from '@/components/AuditTrail';
 import { formatCurrency } from '@/lib/currency';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface Summary {
     revenue: number; cost: number; profit: number;
@@ -49,6 +50,7 @@ interface DimensionDashboardProps {
 }
 
 export function DimensionDashboard({ basePath, queryKey, showBudget, pdfName, auditableType, auditableId }: DimensionDashboardProps) {
+    const { showNotice } = useAppDialogs();
     const [from, setFrom] = useState('');
     const [to, setTo] = useState('');
 
@@ -74,7 +76,7 @@ export function DimensionDashboard({ basePath, queryKey, showBudget, pdfName, au
         const token = localStorage.getItem('auth_token');
         fetch(`${basePath}/cost-report/pdf?${params}`, { headers: { Authorization: `Bearer ${token}` } })
             .then(async (r) => {
-                if (!r.ok) { alert('PDF konnte nicht erstellt werden.'); return; }
+                if (!r.ok) { showNotice('PDF konnte nicht erstellt werden.'); return; }
                 const blob = await r.blob();
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');

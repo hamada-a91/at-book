@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter as UiDialogFooter, DialogDescription } from '@/components/ui/dialog';
 import { ArrowLeft, Edit, Trash2, FileText, Euro, Calendar, User, Download, Eye, Send, Printer, CreditCard, Receipt } from 'lucide-react';
 import { SendEmailModal, EmailData } from '@/components/SendEmailModal';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface Invoice {
     id: number;
@@ -46,6 +47,7 @@ interface Invoice {
 }
 
 export function InvoicePreview() {
+    const { confirmAction } = useAppDialogs();
     const { tenant, id } = useParams<{ tenant: string; id: string }>();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
@@ -135,9 +137,15 @@ export function InvoicePreview() {
         });
     };
 
-    const handleDelete = () => {
-        if (confirm('Rechnung wirklich löschen?')) {
+    const handleDelete = async () => {
+        if (invoice && await confirmAction(`Rechnung ${invoice.invoice_number} wirklich löschen?`, { label: 'Löschen', destructive: true })) {
             deleteMutation.mutate();
+        }
+    };
+
+    const handleBook = async () => {
+        if (invoice && await confirmAction(`Rechnung ${invoice.invoice_number} jetzt buchen? Dies kann nicht rückgängig gemacht werden.`, { label: 'Buchen' })) {
+            bookMutation.mutate();
         }
     };
 
@@ -256,11 +264,7 @@ export function InvoicePreview() {
                     {invoice.status === 'draft' && (
                         <>
                             <Button
-                                onClick={() => {
-                                    if (confirm('Rechnung jetzt buchen? Dies kann nicht rückgängig gemacht werden.')) {
-                                        bookMutation.mutate();
-                                    }
-                                }}
+                                onClick={handleBook}
                                 disabled={bookMutation.isPending}
                                 className="gap-2 bg-gradient-to-r from-blue-600 to-blue-500"
                             >
@@ -468,11 +472,7 @@ export function InvoicePreview() {
                             {invoice.status === 'draft' && (
                                 <Button
                                     className="w-full gap-2 bg-gradient-to-r from-blue-600 to-blue-500"
-                                    onClick={() => {
-                                        if (confirm('Rechnung jetzt buchen? Dies kann nicht rückgängig gemacht werden.')) {
-                                            bookMutation.mutate();
-                                        }
-                                    }}
+                                    onClick={handleBook}
                                     disabled={bookMutation.isPending}
                                 >
                                     <Send className="w-4 h-4" />

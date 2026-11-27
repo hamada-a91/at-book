@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogD
 import { Plus, Trash2, UserPlus, ArrowLeft, Save, X, Calendar, FileText, CreditCard, Eye, Edit, Euro } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { ProductSelector } from '@/components/ProductSelector';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface Contact {
     id: number;
@@ -63,6 +64,7 @@ const TAX_ACCOUNT_MAP: Record<number, string> = {
 };
 
 export function InvoiceCreate() {
+    const { showNotice } = useAppDialogs();
     const navigate = useNavigate();
     const location = useLocation();
     const { tenant, id } = useParams();
@@ -278,7 +280,7 @@ export function InvoiceCreate() {
                     navigate(returnTo);
                     return;
                 } catch (error: any) {
-                    alert(error.response?.data?.error || 'Rechnung wurde erstellt, konnte aber nicht automatisch zugeordnet werden. Bitte prüfen und manuell zuordnen.');
+                    showNotice(error.response?.data?.error || 'Rechnung wurde erstellt, konnte aber nicht automatisch zugeordnet werden. Bitte prüfen und manuell zuordnen.');
                 }
             }
             navigate(`/${tenant}/invoices/${data.id}/preview`);
@@ -434,7 +436,7 @@ export function InvoiceCreate() {
                 });
                 contactId = newContact.id;
             } catch (error) {
-                alert('Fehler beim Erstellen des Kunden');
+                showNotice('Fehler beim Erstellen des Kunden');
                 return;
             }
         } else {
@@ -1090,7 +1092,7 @@ export function InvoiceCreate() {
                                             if (canShowPreview()) {
                                                 setShowPreview(true);
                                             } else {
-                                                alert('Bitte füllen Sie alle Pflichtfelder aus (Kunde, Beschreibung, Konto).');
+                                                showNotice('Bitte füllen Sie alle Pflichtfelder aus (Kunde, Beschreibung, Konto).');
                                             }
                                         }}
                                         className="gap-2 shadow-lg shadow-indigo-100/20 hover:shadow-indigo-200/30 transition-all duration-300 bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-700 hover:to-cyan-700"

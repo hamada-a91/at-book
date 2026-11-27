@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ArrowLeft, Edit, Trash2, FileText, Package, Euro, Calendar, User, Download, Eye, Send, CheckCircle } from 'lucide-react';
 import { SendEmailModal, EmailData } from '@/components/SendEmailModal';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface QuoteLine {
     id: number;
@@ -43,6 +44,7 @@ interface Quote {
 }
 
 export function QuotePreview() {
+    const { confirmAction } = useAppDialogs();
     const navigate = useNavigate();
     const { tenant, id } = useParams<{ tenant: string; id: string }>();
     const queryClient = useQueryClient();
@@ -106,8 +108,8 @@ export function QuotePreview() {
         },
     });
 
-    const handleDelete = () => {
-        if (confirm('Angebot wirklich löschen?')) {
+    const handleDelete = async () => {
+        if (await confirmAction('Angebot wirklich löschen?', { label: 'Löschen', destructive: true })) {
             deleteMutation.mutate();
         }
     };

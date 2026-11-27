@@ -14,6 +14,7 @@ import { ProductSelector } from '@/components/ProductSelector';
 import { ProjectSelector } from '@/components/ProjectSelector';
 import { CostCenterSelector } from '@/components/CostCenterSelector';
 import { BelegType } from '@/types/beleg';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface Product {
     id: number;
@@ -79,6 +80,7 @@ interface BelegResponse {
 }
 
 export function BelegCreate() {
+    const { showNotice } = useAppDialogs();
     const navigate = useNavigate();
     const location = useLocation();
     const [searchParams] = useSearchParams();
@@ -326,14 +328,14 @@ export function BelegCreate() {
                     navigate(returnTo);
                     return;
                 } catch (error: any) {
-                    alert(error.response?.data?.error || 'Beleg wurde erstellt, konnte aber nicht automatisch zugeordnet werden. Bitte prüfen und manuell zuordnen.');
+                    showNotice(error.response?.data?.error || 'Beleg wurde erstellt, konnte aber nicht automatisch zugeordnet werden. Bitte prüfen und manuell zuordnen.');
                 }
             }
             navigate(`/${tenant}/belege/${data.id}`);
         },
         onError: (error: Error) => {
             console.error('Beleg mutation error:', error);
-            alert(`Fehler: ${error.message}`);
+            showNotice(`Fehler: ${error.message}`);
         },
     });
 
@@ -369,7 +371,7 @@ export function BelegCreate() {
             queryClient.invalidateQueries({ queryKey: ['belege'] });
         },
         onError: (error: any) => {
-            alert(error.response?.data?.message || 'OCR-Upload fehlgeschlagen. Bitte manuell erfassen.');
+            showNotice(error.response?.data?.message || 'OCR-Upload fehlgeschlagen. Bitte manuell erfassen.');
         },
     });
 

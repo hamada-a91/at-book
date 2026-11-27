@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Check, Building2, Scale, ShoppingCart, Zap, Sparkles, Rocket, ArrowRight, Loader2, Shield } from 'lucide-react';
 import axios from '@/lib/axios';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 interface OnboardingStatus {
     completed: boolean;
@@ -16,6 +17,7 @@ interface OnboardingStatus {
 }
 
 export default function Onboarding() {
+    const { showNotice } = useAppDialogs();
     const [currentStep, setCurrentStep] = useState(1);
     const [status, setStatus] = useState<OnboardingStatus | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -131,11 +133,11 @@ export default function Onboarding() {
 
     const handleGenerateAccountPlan = async () => {
         if (selectedBusinessModels.length === 0) {
-            alert('Bitte wählen Sie mindestens ein Geschäftsmodell');
+            showNotice('Bitte wählen Sie mindestens ein Geschäftsmodell');
             return;
         }
         if (!selectedLegalForm) {
-            alert('Bitte wählen Sie eine Rechtsform');
+            showNotice('Bitte wählen Sie eine Rechtsform');
             return;
         }
 
@@ -146,11 +148,11 @@ export default function Onboarding() {
                 legal_form: selectedLegalForm
             });
 
-            alert(`Erfolgreich! ${generateData.accounts_created} Konten erstellt${generateData.accounts_skipped ? `, ${generateData.accounts_skipped} übersprungen` : ''}`);
+            showNotice(`Erfolgreich! ${generateData.accounts_created} Konten erstellt${generateData.accounts_skipped ? `, ${generateData.accounts_skipped} übersprungen` : ''}`);
 
             await axios.post('/api/onboarding/complete');
 
-            alert('🎉 Willkommen! Onboarding erfolgreich abgeschlossen');
+            showNotice('🎉 Willkommen! Onboarding erfolgreich abgeschlossen');
 
             setTimeout(() => {
                 navigate(tenantUrl('/dashboard'));
@@ -158,7 +160,7 @@ export default function Onboarding() {
 
         } catch (error: any) {
             const errorMessage = error.response?.data?.message || error.message || 'Unbekannter Fehler';
-            alert(`❌ Fehler: ${errorMessage}`);
+            showNotice(`❌ Fehler: ${errorMessage}`);
         } finally {
             setIsGenerating(false);
         }

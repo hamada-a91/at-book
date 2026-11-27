@@ -40,10 +40,12 @@ import { DateRangeSelector } from '@/components/reports/DateRangeSelector';
 import { ReportCard } from '@/components/reports/ReportCard';
 import { Badge } from '@/components/ui/badge';
 import { useQuery } from '@tanstack/react-query';
+import { useAppDialogs } from '@/components/app-dialogs';
 
 type ReportType = 'trial-balance' | 'profit-loss' | 'balance-sheet' | 'journal-export' | 'account-movements' | 'tax-report' | 'bwa' | 'ustva' | 'euer';
 
 export function Reports() {
+    const { confirmAction, showNotice } = useAppDialogs();
     const [dateRange, setDateRange] = useState<{ from: Date; to: Date }>({
         from: new Date(),
         to: new Date()
@@ -175,7 +177,7 @@ export function Reports() {
             setReportData(data);
         } catch (error: any) {
             console.error(error);
-            alert(error.response?.data?.message || 'Fehler beim Erstellen des Berichts');
+            showNotice(error.response?.data?.message || 'Fehler beim Erstellen des Berichts');
             setActiveReport(null);
         } finally {
             setIsLoading(false);
@@ -213,7 +215,7 @@ export function Reports() {
             setReportData(data);
         } catch (error: any) {
             console.error(error);
-            alert(error.response?.data?.message || 'Fehler beim Aktualisieren des Berichts');
+            showNotice(error.response?.data?.message || 'Fehler beim Aktualisieren des Berichts');
         } finally {
             setIsLoading(false);
         }
@@ -251,7 +253,7 @@ export function Reports() {
 
         if (activeReport === 'account-movements') {
             if (!selectedMovementAccountId) {
-                alert('Bitte wählen Sie zuerst ein Konto aus.');
+                showNotice('Bitte wählen Sie zuerst ein Konto aus.');
                 return;
             }
             queryParams.append('account_id', String(selectedMovementAccountId));
@@ -280,7 +282,7 @@ export function Reports() {
                 try {
                     const text = await error.response.data.text();
                     const errData = JSON.parse(text);
-                    alert(errData.message || 'Fehler beim Export des Berichts');
+                    showNotice(errData.message || 'Fehler beim Export des Berichts');
                     if (errData.quality) {
                         setReportData((prev: any) => ({
                             ...prev,
@@ -288,10 +290,10 @@ export function Reports() {
                         }));
                     }
                 } catch (e) {
-                    alert('Fehler beim Export des Berichts');
+                    showNotice('Fehler beim Export des Berichts');
                 }
             } else {
-                alert(error.response?.data?.message || 'Fehler beim Export des Berichts');
+                showNotice(error.response?.data?.message || 'Fehler beim Export des Berichts');
             }
         }
     };
@@ -315,7 +317,7 @@ export function Reports() {
 
         if (activeReport === 'account-movements') {
             if (!selectedMovementAccountId) {
-                alert('Bitte wählen Sie zuerst ein Konto aus.');
+                showNotice('Bitte wählen Sie zuerst ein Konto aus.');
                 return;
             }
             payload.account_id = selectedMovementAccountId;
@@ -323,12 +325,12 @@ export function Reports() {
 
         try {
             await axios.post(`/api/reports/${activeReport}/exports`, payload);
-            alert('Export-Auftrag wurde im Hintergrund gestartet.');
+            showNotice('Export-Auftrag wurde im Hintergrund gestartet.');
             refetchExports();
             setExportsHistoryOpen(true);
         } catch (error: any) {
             console.error(error);
-            alert(error.response?.data?.message || 'Fehler beim Starten des Exports.');
+            showNotice(error.response?.data?.message || 'Fehler beim Starten des Exports.');
         }
     };
 
@@ -360,18 +362,18 @@ export function Reports() {
                 try {
                     const text = await error.response.data.text();
                     const errData = JSON.parse(text);
-                    alert(errData.message || 'Fehler beim Herunterladen des Exports');
+                    showNotice(errData.message || 'Fehler beim Herunterladen des Exports');
                 } catch (e) {
-                    alert('Fehler beim Herunterladen des Exports');
+                    showNotice('Fehler beim Herunterladen des Exports');
                 }
             } else {
-                alert(error.response?.data?.message || 'Fehler beim Herunterladen des Exports');
+                showNotice(error.response?.data?.message || 'Fehler beim Herunterladen des Exports');
             }
         }
     };
 
     const handleDeleteExport = async (publicId: string) => {
-        if (!window.confirm('Möchten Sie diesen Bericht-Export wirklich dauerhaft löschen? Dies löscht auch die Datei vom Server.')) {
+        if (!await confirmAction('Möchten Sie diesen Bericht-Export wirklich dauerhaft löschen? Dies löscht auch die Datei vom Server.', { label: 'Löschen', destructive: true })) {
             return;
         }
 
@@ -380,7 +382,7 @@ export function Reports() {
             refetchExports();
         } catch (error: any) {
             console.error(error);
-            alert(error.response?.data?.message || 'Fehler beim Löschen des Exports.');
+            showNotice(error.response?.data?.message || 'Fehler beim Löschen des Exports.');
         }
     };
 
@@ -434,7 +436,7 @@ export function Reports() {
             }
         } catch (error) {
             console.error('Error loading mappings:', error);
-            alert('Fehler beim Laden der Kontenzuordnungen.');
+            showNotice('Fehler beim Laden der Kontenzuordnungen.');
         }
     };
 
@@ -472,7 +474,7 @@ export function Reports() {
             (m: any) => m.source_public_id === selectedAccountPublicId && m.target_code === selectedTargetCode
         );
         if (exists) {
-            alert('Dieses Konto ist bereits dieser Ziel-Kategorie zugeordnet.');
+            showNotice('Dieses Konto ist bereits dieser Ziel-Kategorie zugeordnet.');
             return;
         }
 
@@ -523,11 +525,11 @@ export function Reports() {
             
             const { data } = await axios.put(`/api/report-mappings/${mappingReportType}`, payload);
             setMappingData(data);
-            alert('Zuordnungen erfolgreich gespeichert!');
+            showNotice('Zuordnungen erfolgreich gespeichert!');
             setMappingEditorOpen(false);
         } catch (error: any) {
             console.error('Error saving mappings:', error);
-            alert(error.response?.data?.message || 'Fehler beim Speichern der Zuordnungen.');
+            showNotice(error.response?.data?.message || 'Fehler beim Speichern der Zuordnungen.');
         } finally {
             setIsSavingMappings(false);
         }
