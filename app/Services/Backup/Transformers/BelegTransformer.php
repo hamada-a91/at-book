@@ -19,6 +19,7 @@ class BelegTransformer extends BaseTransformer
             'document_type' => $model->document_type,
             'title' => $model->title,
             'document_date' => $this->formatDate($model->document_date),
+            'direct_payment_date' => $model->direct_payment_date?->toDateString(),
             'amount' => $this->formatDecimal($model->amount),
             'amount_paid' => $this->formatDecimal($model->amount_paid),
             'tax_amount' => $this->formatDecimal($model->tax_amount),

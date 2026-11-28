@@ -70,6 +70,8 @@ class BwaReportTest extends TestCase
         $warning = collect($response->json('quality.warnings'))->firstWhere('code', 'bwa_unmapped_active_accounts');
         $this->assertSame(1, $warning['affected_count']);
         $this->assertSame('9999', $warning['drilldown'][0]['code']);
+        $this->assertSame(1234, $warning['drilldown'][0]['amount']);
+        $response->assertJsonPath('totals.is_complete', false);
     }
 
     public function test_bwa_is_tenant_isolated(): void

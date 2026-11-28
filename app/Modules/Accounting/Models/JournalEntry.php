@@ -13,6 +13,8 @@ class JournalEntry extends Model
 {
     use BelongsToTenant, HasPublicId, SoftDeletes;
 
+    public const EFFECTIVE_STATUSES = ['posted', 'cancelled'];
+
     protected $guarded = ['id'];
 
     protected $casts = [
@@ -69,6 +71,11 @@ class JournalEntry extends Model
     public function lines(): HasMany
     {
         return $this->hasMany(JournalEntryLine::class);
+    }
+
+    public function correctedEntry()
+    {
+        return $this->belongsTo(self::class, 'corrects_entry_id');
     }
 
     public function user()

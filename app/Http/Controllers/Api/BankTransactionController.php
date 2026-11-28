@@ -151,12 +151,23 @@ class BankTransactionController extends Controller
             $validated['counterparty'],
         );
 
-        $duplicate = BankTransaction::where('tenant_id', $tx->tenant_id)
-            ->where('fingerprint', $validated['fingerprint'])
-            ->whereKeyNot($tx->id)
-            ->exists();
+        $unchanged = $validated['fingerprint'] === $csvImportService->fingerprint(
+            (int) $tx->bank_account_id, $tx->booking_date->toDateString(), $tx->amount, $tx->purpose, $tx->counterparty,
+        );
+        $duplicate = ! $unchanged && BankTransaction::where('tenant_id', $tx->tenant_id)
+            ->where('bank_account_id', $tx->bank_account_id)
+            ->where('booking_date', $validated['booking_date'])
+            ->where('amount', $validated['amount'])
+            ->where('currency', $validated['currency'])
+            ->whereKeyNot($tx->id)->get()
+            ->contains(fn (BankTransaction $other) => $validated['fingerprint'] === $csvImportService->fingerprint(
+                (int) $other->bank_account_id, $other->booking_date->toDateString(), $other->amount, $other->purpose, $other->counterparty,
+            ));
         if ($duplicate) {
             return response()->json(['error' => 'Diese Änderung würde einen bereits importierten Umsatz duplizieren.'], 422);
+        }
+        if ($tx->import_batch_id || $unchanged) {
+            unset($validated['fingerprint']);
         }
 
         $old = $tx->only(['booking_date', 'value_date', 'counterparty', 'purpose', 'amount', 'currency', 'notes', 'fingerprint']);

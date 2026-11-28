@@ -21,13 +21,12 @@ class AccountController extends Controller
         $tenant = $this->getTenantOrFail();
         
         $accounts = Account::where('tenant_id', $tenant->id)
-            ->with('journalEntryLines')
             ->orderBy('id', 'desc')
             ->get();
         
         $accountsWithBalances = $accounts->map(function ($account) {
             $data = $account->toArray();
-            $data['balance'] = $this->calculateBalance($account);
+            $data['balance'] = $account->ledgerBalance();
             $data['balance_formatted'] = $this->formatCurrency($data['balance']);
             return $data;
         });
@@ -71,10 +70,10 @@ class AccountController extends Controller
         
         // Get date range from request or use defaults
         $fromDate = $request->input('from_date');
-        $toDate = $request->input('to_date');
+        $toDate = $request->input('to_date') ?: now()->toDateString();
         
         // Get all journal entry lines for this account
-        $query = $account->journalEntryLines()
+        $query = $account->effectiveJournalLines()
             ->with(['journalEntry' => function($q) {
                 $q->with('contact');
             }])
@@ -94,7 +93,8 @@ class AccountController extends Controller
         $lines = $query->get();
         
         // Calculate running balance and format transactions
-        $runningBalance = 0;
+        $openingBalance = $fromDate ? $account->ledgerBalance($fromDate) : 0;
+        $runningBalance = $openingBalance;
         $totalDebit = 0;
         $totalCredit = 0;
         
@@ -128,6 +128,7 @@ class AccountController extends Controller
             'account' => $account,
             'transactions' => $transactions,
             'summary' => [
+                'opening_balance' => $openingBalance,
                 'total_debit' => $totalDebit,
                 'total_credit' => $totalCredit,
                 'current_balance' => $runningBalance,
@@ -137,28 +138,6 @@ class AccountController extends Controller
                 'to' => $toDate,
             ],
         ]);
-    }
-    
-    /**
-     * Calculate balance for an account
-     */
-    private function calculateBalance($account): int
-    {
-        $debitSum = $account->journalEntryLines()
-            ->where('type', 'debit')
-            ->sum('amount');
-            
-        $creditSum = $account->journalEntryLines()
-            ->where('type', 'credit')
-            ->sum('amount');
-        
-        // Asset/Expense: Debit - Credit
-        // Liability/Equity/Revenue: Credit - Debit
-        if (in_array($account->type, ['asset', 'expense'])) {
-            return $debitSum - $creditSum;
-        } else {
-            return $creditSum - $debitSum;
-        }
     }
     
     /**

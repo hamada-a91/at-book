@@ -2,6 +2,7 @@
 
 namespace App\Modules\Accounting\Reports;
 
+use App\Modules\Accounting\Models\JournalEntry;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
@@ -45,8 +46,8 @@ class ReportPeriod
     public function statuses(): array
     {
         return $this->basis === self::BASIS_PREVIEW
-            ? ['posted', 'cancelled', 'draft']
-            : ['posted', 'cancelled'];
+            ? [...JournalEntry::EFFECTIVE_STATUSES, 'draft']
+            : JournalEntry::EFFECTIVE_STATUSES;
     }
 
     /**

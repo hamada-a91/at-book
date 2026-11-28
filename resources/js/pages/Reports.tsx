@@ -571,6 +571,11 @@ export function Reports() {
                             {blocking_errors.map((err: any, i: number) => (
                                 <li key={i}>
                                     {err.message} {err.affected_count !== undefined && `(${err.affected_count} Betroffene)`}
+                                    {err.drilldown?.map((item: any, index: number) => (
+                                        <div className="ml-5" key={index}>
+                                            {item.account_code ? `${item.account_code} ${item.account_name} · ${formatCurrency(item.amount)}` : item.description ?? item.tax_key}
+                                        </div>
+                                    ))}
                                 </li>
                             ))}
                         </ul>
@@ -584,6 +589,11 @@ export function Reports() {
                             {warnings.map((warn: any, i: number) => (
                                 <li key={i}>
                                     {warn.message} {warn.affected_count !== undefined && `(${warn.affected_count} Betroffene)`}
+                                    {warn.code === 'bwa_unmapped_active_accounts' && warn.drilldown?.map((account: any) => (
+                                        <div className="ml-5" key={account.public_id}>
+                                            {account.code} {account.name} · {formatCurrency(account.amount)}
+                                        </div>
+                                    ))}
                                 </li>
                             ))}
                         </ul>
@@ -881,6 +891,7 @@ export function Reports() {
                                                                             </TableCell>
                                                                             <TableCell className="text-xs py-1 max-w-[200px] truncate" title={hl.document_title}>
                                                                                 {hl.document_title}
+                                                                                {hl.correction_ids?.length > 0 && <div>Korrekturen #{hl.correction_ids.join(', #')}</div>}
                                                                             </TableCell>
                                                                             <TableCell className="font-mono text-xs py-1">
                                                                                 {hl.account_code} {hl.account_name}

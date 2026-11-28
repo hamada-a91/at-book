@@ -52,6 +52,7 @@ const mappingFields = [
     ["debit", "Soll"],
     ["credit", "Haben"],
     ["currency", "Währung"],
+    ["source_reference", "Bankreferenz"],
 ]
 
 const taxRateOptions = [
@@ -75,6 +76,8 @@ export function BankingList() {
     const [bankAccountId, setBankAccountId] = useState<string>("")
     const [file, setFile] = useState<File | null>(null)
     const [preview, setPreview] = useState<any>(null)
+    const [previewReady, setPreviewReady] = useState(false)
+    const [importIssues, setImportIssues] = useState<{row_number: number; reason: string}[]>([])
     const [mapping, setMapping] = useState<Record<string, string>>({})
     const [delimiter, setDelimiter] = useState(";")
     const [message, setMessage] = useState<string>("")
@@ -170,11 +173,19 @@ export function BankingList() {
         const form = new FormData()
         form.append("file", file)
         form.append("bank_account_id", bankAccountId)
-        const { data } = await axios.post("/api/bank-imports/preview", form)
-        setPreview(data)
-        setDelimiter(data.delimiter || ";")
-        setMapping(data.mapping_suggestion || {})
-        setMessage("")
+        if (preview) form.append("settings", JSON.stringify({ delimiter, encoding: preview.encoding, mapping }))
+        setPreviewReady(false)
+        try {
+            const { data } = await axios.post("/api/bank-imports/preview", form)
+            setPreview(data)
+            setDelimiter(data.delimiter || ";")
+            if (!preview) setMapping(data.mapping_suggestion || {})
+            setImportIssues(data.not_imported_rows || [])
+            setPreviewReady(data.can_import)
+            setMessage(data.can_import ? "" : "Buchungsdatum und Betrag oder Soll/Haben zuordnen und Vorschau erneut öffnen.")
+        } catch (error: any) {
+            setMessage(error.response?.data?.error || "Vorschau konnte nicht erstellt werden.")
+        }
     }
 
     const runImport = async () => {
@@ -183,9 +194,18 @@ export function BankingList() {
         form.append("file", file)
         form.append("bank_account_id", bankAccountId)
         form.append("settings", JSON.stringify({ delimiter, encoding: preview?.encoding || "UTF-8", mapping }))
-        const { data } = await axios.post("/api/bank-imports", form)
+        setPreviewReady(false)
+        let data
+        try {
+            ({ data } = await axios.post("/api/bank-imports", form))
+        } catch (error: any) {
+            setMessage(error.response?.data?.error || "Import konnte nicht durchgeführt werden. Erneut prüfen.")
+            return
+        }
         setMessage(`${data.imported} importiert, ${data.skipped} übersprungen`)
+        setImportIssues(data.not_imported_rows || [])
         setPreview(null)
+        setPreviewReady(false)
         setStatus("all")
         await Promise.all([loadTransactions(), loadSuggestions()])
     }
@@ -464,7 +484,7 @@ export function BankingList() {
                             <div className="grid gap-3 md:grid-cols-3">
                                 <div>
                                     <Label>Bankkonto</Label>
-                                    <Select value={bankAccountId} onValueChange={setBankAccountId}>
+                                    <Select value={bankAccountId} onValueChange={(id) => { setBankAccountId(id); setPreview(null); setPreviewReady(false); setImportIssues([]) }}>
                                         <SelectTrigger><SelectValue placeholder="Bankkonto" /></SelectTrigger>
                                         <SelectContent>
                                             {bankAccounts.map((account) => <SelectItem key={account.id} value={String(account.id)}>{account.name}</SelectItem>)}
@@ -473,25 +493,31 @@ export function BankingList() {
                                 </div>
                                 <div className="md:col-span-2">
                                     <Label>CSV-Datei</Label>
-                                    <Input type="file" accept=".csv,.txt" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+                                    <Input type="file" accept=".csv,.txt" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setPreview(null); setPreviewReady(false); setImportIssues([]) }} />
                                 </div>
                             </div>
                             <div className="flex gap-2">
                                 <Button className="bg-emerald-600 text-white hover:bg-emerald-700" onClick={previewImport} disabled={!file || !bankAccountId}>Vorschau</Button>
-                                <Button onClick={runImport} disabled={!preview}><Upload className="mr-2 h-4 w-4" /> Importieren</Button>
+                                <Button onClick={runImport} disabled={!previewReady}><Upload className="mr-2 h-4 w-4" /> Importieren</Button>
                             </div>
                             {message && <p className="text-sm font-medium">{message}</p>}
+                            {importIssues.length > 0 && (
+                                <details className="text-sm" open>
+                                    <summary>{preview?.skipped_count || importIssues.length} Zeilen werden übersprungen oder benötigen Klärung</summary>
+                                    <ul>{importIssues.map((row) => <li key={row.row_number}>Zeile {row.row_number} · {row.reason}</li>)}</ul>
+                                </details>
+                            )}
                             {preview && (
                                 <div className="space-y-4">
                                     <div className="grid gap-3 md:grid-cols-3">
                                         <div>
                                             <Label>Trennzeichen</Label>
-                                            <Input value={delimiter} onChange={(event) => setDelimiter(event.target.value)} />
+                                            <Input value={delimiter} onChange={(event) => { setDelimiter(event.target.value); setPreviewReady(false); setImportIssues([]) }} />
                                         </div>
                                         {mappingFields.map(([field, label]) => (
                                             <div key={field}>
                                                 <Label>{label}</Label>
-                                                <Select value={mapping[field] || "-"} onValueChange={(value) => setMapping((prev) => ({ ...prev, [field]: value === "-" ? "" : value }))}>
+                                                <Select value={mapping[field] || "-"} onValueChange={(value) => { setMapping((prev) => ({ ...prev, [field]: value === "-" ? "" : value })); setPreviewReady(false); setImportIssues([]) }}>
                                                     <SelectTrigger><SelectValue /></SelectTrigger>
                                                     <SelectContent>
                                                         <SelectItem value="-">Nicht verwenden</SelectItem>

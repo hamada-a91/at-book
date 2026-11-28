@@ -31,6 +31,7 @@ class JournalEntryController extends Controller
             'description' => 'required|string|min:3',
             'contact_id' => ['nullable', new TenantExists('contacts')],
             'beleg_id' => ['nullable', new TenantExists('belege')],
+            'corrects_entry_id' => ['nullable', 'integer', new TenantExists('journal_entries')],
             'lines' => 'required|array|min:2',
             'lines.*.account_id' => ['required', new TenantExists('accounts')],
             'lines.*.type' => 'required|in:debit,credit',
@@ -77,6 +78,15 @@ class JournalEntryController extends Controller
 
             return response()->json($reversal->load('lines'), 201);
         } catch (\Exception $e) {
+            return response()->json(['error' => $e->getMessage()], 422);
+        }
+    }
+
+    public function discard(int $id): JsonResponse
+    {
+        try {
+            return response()->json($this->bookingService->discardDraft($id, $this->getTenantOrFail()->id));
+        } catch (DomainException $e) {
             return response()->json(['error' => $e->getMessage()], 422);
         }
     }

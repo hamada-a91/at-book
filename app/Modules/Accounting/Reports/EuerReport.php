@@ -2,7 +2,12 @@
 
 namespace App\Modules\Accounting\Reports;
 
+use App\Models\BankTransaction;
+use App\Models\Beleg;
+use App\Models\Invoice;
+use App\Models\Payment;
 use App\Models\Tenant;
+use App\Modules\Accounting\Models\JournalEntry;
 use App\Modules\Accounting\Reports\Concerns\BuildsReportPayload;
 use App\Modules\Accounting\Reports\Euer\EuerMappingService;
 use Illuminate\Support\Collection;
@@ -27,132 +32,16 @@ class EuerReport
     {
         $tenant = $this->tenant();
         $formVersion = $this->mappings->formVersionForYear((int) $period->to->year);
-        $mappingRows = $this->mappings->mappings($tenant, $formVersion);
+        $mappingRows = $this->mappings->mappings($tenant, $formVersion)->where('source_type', 'account')
+            ->groupBy('source_public_id')->filter(fn (Collection $group) => $group->count() === 1)
+            ->map(fn (Collection $group) => $group->first())->values();
 
         // Fetch accounts keyed by ID and public_id
         $accounts = DB::table('accounts')->where('tenant_id', $tenant->id)->get();
         $accountsById = $accounts->keyBy('id');
 
-        $allocations = [];
-
-        // 1. Process ledger payments
-        $payments = \App\Models\Payment::withoutGlobalScopes()
-            ->where('tenant_id', $tenant->id)
-            ->whereNull('reversed_at')
-            ->whereBetween('payment_date', [$period->from->toDateString(), $period->to->toDateString()])
-            ->get();
-
-        foreach ($payments as $payment) {
-            $payable = $payment->payable_type === 'invoice'
-                ? \App\Models\Invoice::withoutGlobalScopes()->find($payment->payable_id)
-                : \App\Models\Beleg::withoutGlobalScopes()->find($payment->payable_id);
-
-            if (! $payable || ! $payable->journal_entry_id) {
-                continue;
-            }
-
-            $lines = DB::table('journal_entry_lines')
-                ->where('journal_entry_id', $payable->journal_entry_id)
-                ->get();
-
-            $isOutgoing = ($payment->payable_type === 'invoice') || ($payable instanceof \App\Models\Beleg && $payable->document_type === 'ausgang');
-
-            if ($isOutgoing) {
-                $contactLines = $lines->where('type', 'debit');
-                $valueLines = $lines->where('type', 'credit')->values();
-            } else {
-                $contactLines = $lines->where('type', 'credit');
-                $valueLines = $lines->where('type', 'debit')->values();
-            }
-
-            $T = (int) $contactLines->sum('amount');
-            if ($T <= 0 || $valueLines->isEmpty()) {
-                continue;
-            }
-
-            $allocatedSum = 0;
-            $paymentAmount = (int) $payment->amount;
-
-            foreach ($valueLines as $index => $line) {
-                if ($index === count($valueLines) - 1) {
-                    $share = $paymentAmount - $allocatedSum;
-                } else {
-                    $share = (int) round(($line->amount * $paymentAmount) / $T);
-                    $allocatedSum += $share;
-                }
-
-                $account = $accountsById->get($line->account_id);
-                if (! $account) {
-                    continue;
-                }
-
-                $docNum = $payable instanceof \App\Models\Invoice ? $payable->invoice_number : $payable->document_number;
-                $docTitle = $payable instanceof \App\Models\Invoice
-                    ? "Zahlung Rechnung {$payable->invoice_number} - {$payable->contact->name}"
-                    : "Zahlung Beleg {$payable->document_number} - {$payable->contact->name}";
-
-                $allocations[] = [
-                    'date' => $payment->payment_date->toDateString(),
-                    'account_id' => $line->account_id,
-                    'account_code' => $account->code,
-                    'account_name' => $account->name,
-                    'account_public_id' => $account->public_id,
-                    'account_type' => $account->type,
-                    'amount' => $share,
-                    'document_type' => $payment->payable_type,
-                    'document_number' => $docNum,
-                    'document_title' => $docTitle,
-                ];
-            }
-        }
-
-        // 2. Process direct cash/bank Belege
-        $directCashBelege = \App\Models\Beleg::withoutGlobalScopes()
-            ->where('tenant_id', $tenant->id)
-            ->whereNull('contact_id')
-            ->where('is_paid', true)
-            ->whereNotNull('payment_account_id')
-            ->whereIn('status', ['paid', 'booked'])
-            ->whereBetween('document_date', [$period->from->toDateString(), $period->to->toDateString()])
-            ->get();
-
-        foreach ($directCashBelege as $beleg) {
-            if (! $beleg->journal_entry_id) {
-                continue;
-            }
-
-            $lines = DB::table('journal_entry_lines')
-                ->where('journal_entry_id', $beleg->journal_entry_id)
-                ->get();
-
-            $isOutgoing = ($beleg->document_type === 'ausgang');
-
-            if ($isOutgoing) {
-                $valueLines = $lines->where('type', 'credit')->values();
-            } else {
-                $valueLines = $lines->where('type', 'debit')->values();
-            }
-
-            foreach ($valueLines as $line) {
-                $account = $accountsById->get($line->account_id);
-                if (! $account) {
-                    continue;
-                }
-
-                $allocations[] = [
-                    'date' => $beleg->document_date->toDateString(),
-                    'account_id' => $line->account_id,
-                    'account_code' => $account->code,
-                    'account_name' => $account->name,
-                    'account_public_id' => $account->public_id,
-                    'account_type' => $account->type,
-                    'amount' => (int) $line->amount,
-                    'document_type' => 'beleg',
-                    'document_number' => $beleg->document_number,
-                    'document_title' => $beleg->title ?: "Direktbeleg {$beleg->document_number}",
-                ];
-            }
-        }
+        $issues = [];
+        $allocations = $this->cashAllocations($period, $tenant->id, $accountsById, $mappingRows, $issues);
 
         // Initialize EÜR rows
         $rows = [];
@@ -183,6 +72,8 @@ class EuerReport
                         'account_code' => $alloc['account_code'],
                         'account_name' => $alloc['account_name'],
                         'amount' => $amount,
+                        'journal_entry_id' => $alloc['journal_entry_id'],
+                        'correction_ids' => $alloc['correction_ids'],
                     ];
                 }
             }
@@ -219,6 +110,19 @@ class EuerReport
 
         // Safe assess quality metrics
         $quality = $this->quality->safeAssess('euer', $period, $totals);
+        $issueMessages = [
+            'euer_missing_payment_date' => 'Für Direktbelege fehlt das belegte Zahlungsdatum.',
+            'euer_payment_without_effective_entry' => 'Zahlungen ohne wirksamen Buchungssatz müssen geprüft werden.',
+            'euer_unlinked_correction' => 'Korrekturbuchungen ohne eindeutige Zuordnung müssen geprüft werden.',
+        ];
+        foreach ($issues as $code => $entries) {
+            $entries = array_unique($entries);
+            $quality['blocking_errors'][] = [
+                'code' => $code, 'severity' => 'error', 'message' => $issueMessages[$code],
+                'affected_count' => count($entries),
+                'drilldown' => array_values(array_map(fn ($entry) => ['description' => $entry], $entries)),
+            ];
+        }
         foreach ($this->specialCaseBlockers($period, $mappingRows, $allocations) as $blocker) {
             $quality['blocking_errors'][] = $blocker;
         }
@@ -251,10 +155,6 @@ class EuerReport
 
         foreach ($allocationsByAccount as $publicId => $accAllocs) {
             $totalAllocAmt = $accAllocs->sum('amount');
-            if ($totalAllocAmt === 0) {
-                continue;
-            }
-
             $firstAlloc = $accAllocs->first();
             $accType = $firstAlloc['account_type'];
 
@@ -271,7 +171,7 @@ class EuerReport
             $blockers[] = [
                 'code' => 'euer_unmapped_active_accounts',
                 'severity' => 'error',
-                'message' => 'Ertrags- oder Aufwandskonto mit Zahlungsbewegung ist keiner EÜR-Zeile zugeordnet.',
+                'message' => 'Für Ertrags- oder Aufwandskonten mit Zahlungsbewegung fehlt eine eindeutige EÜR-Zuordnung.',
                 'affected_count' => count($unmappedActiveAccounts),
                 'drilldown' => $unmappedActiveAccounts,
             ];
@@ -302,6 +202,166 @@ class EuerReport
         }
 
         return $blockers;
+    }
+
+    private function cashAllocations(ReportPeriod $period, int $tenantId, Collection $accounts, Collection $mappings, array &$issues): array
+    {
+        $from = $period->from->toDateString();
+        $to = $period->to->toDateString();
+        $taxes = $mappings->where('source_type', 'account')
+            ->whereIn('target_code', ['ust_einnahmen', 'ust_erstattung', 'ust_ausgaben', 'ust_zahlung'])
+            ->pluck('target_code', 'source_public_id');
+        $offsets = JournalEntry::where('tenant_id', $tenantId)->whereIn('status', JournalEntry::EFFECTIVE_STATUSES)
+            ->whereNotNull('corrects_entry_id')->where('booking_date', '<=', $to)->with('lines')->get()->groupBy('corrects_entry_id');
+
+        $allocations = [];
+        $payments = Payment::where('tenant_id', $tenantId)->whereNull('reversed_at')->whereBetween('payment_date', [$from, $to])->with('journalEntry')->get();
+        foreach ($payments as $payment) {
+            $document = $payment->payable_type === 'invoice' ? Invoice::find($payment->payable_id) : Beleg::find($payment->payable_id);
+            $entry = $document?->journalEntry;
+            $date = $payment->payment_date->toDateString();
+            if ($document?->status === 'cancelled' || $entry?->status !== 'posted' || $payment->journalEntry?->status !== 'posted') {
+                $issues['euer_payment_without_effective_entry'][] = 'Zahlung #'.$payment->id.' · '.$date;
+
+                continue;
+            }
+
+            $outgoing = $document instanceof Invoice || $document->document_type === 'ausgang';
+            $side = $outgoing ? 'credit' : 'debit';
+            $number = $document instanceof Invoice ? $document->invoice_number : $document->document_number;
+            $title = 'Zahlung '.$number.' · '.($document->contact?->name ?? $document->title ?? $number);
+            $lines = $entry->lines->where('type', $side);
+            $trace = $this->trace($entry, $date, $payment->payable_type, $number, $title);
+            array_push($allocations, ...$this->documentAllocations($lines, $side, (int) $lines->sum('amount'), (int) $payment->amount,
+                $trace, $offsets->get($entry->id, collect()), $accounts, $taxes, $issues));
+        }
+
+        $directBelege = Beleg::where('tenant_id', $tenantId)->whereNull('contact_id')
+            ->where('is_paid', true)->whereNotNull('payment_account_id')->whereIn('status', ['paid', 'booked'])
+            ->whereDoesntHave('payments')->where(fn ($query) => $query
+                ->whereBetween('direct_payment_date', [$from, $to])->orWhere(fn ($legacy) => $legacy
+                    ->whereNull('direct_payment_date')->whereBetween('document_date', [$from, $to])))
+            ->with('journalEntry.lines')->get();
+        foreach ($directBelege as $beleg) {
+            $entry = $beleg->journalEntry;
+            if ($entry?->status !== 'posted') {
+                continue;
+            }
+            if (! $beleg->direct_payment_date) {
+                $issues['euer_missing_payment_date'][] = $beleg->document_number.' · '.$beleg->title;
+
+                continue;
+            }
+
+            $side = $beleg->document_type === 'ausgang' ? 'credit' : 'debit';
+            $trace = $this->trace($entry, $beleg->direct_payment_date->toDateString(), 'beleg', $beleg->document_number, $beleg->title ?: $beleg->document_number);
+            array_push($allocations, ...$this->documentAllocations($entry->lines->where('account_id', '!=', $beleg->payment_account_id), $side,
+                (int) $beleg->amount, (int) $beleg->amount, $trace, $offsets->get($entry->id, collect()), $accounts, $taxes, $issues));
+        }
+
+        $transactions = BankTransaction::where('tenant_id', $tenantId)->where('status', BankTransaction::STATUS_MATCHED)
+            ->where('matched_type', 'category')->whereBetween('booking_date', [$from, $to])
+            ->whereDoesntHave('payment', fn ($query) => $query->whereNull('reversed_at'))
+            ->with(['journalEntry.lines', 'bankAccount'])->get();
+        foreach ($transactions as $transaction) {
+            $entry = $transaction->journalEntry;
+            $bankId = $transaction->bankAccount?->account_id;
+            $date = $transaction->booking_date->toDateString();
+            if ($entry?->status !== 'posted' || ! $bankId) {
+                $issues['euer_payment_without_effective_entry'][] = 'Bankumsatz #'.$transaction->id.' · '.$date;
+
+                continue;
+            }
+
+            $title = implode(' · ', array_filter([$transaction->counterparty, $transaction->purpose]));
+            $trace = $this->trace($entry, $date, 'bank', (string) $transaction->id, $title ?: $entry->description);
+            $lines = $this->correctedLines($entry->lines->where('account_id', '!=', $bankId), $offsets->get($entry->id, collect()), $accounts, $taxes, $trace, $issues);
+            foreach ($lines as $line) {
+                $account = $accounts->get($line->account_id);
+                if (! $this->isEuerAccount($account, $taxes)) {
+                    continue;
+                }
+
+                $side = match ($taxes->get($account->public_id)) {
+                    'ust_einnahmen', 'ust_erstattung' => 'credit',
+                    'ust_ausgaben', 'ust_zahlung' => 'debit',
+                    default => $account->type === 'revenue' ? 'credit' : 'debit',
+                };
+                $allocations[] = $this->allocation($account, $line->type === $side ? (int) $line->amount : -(int) $line->amount, $trace);
+            }
+        }
+
+        $inputTax = $accounts->filter(fn ($account) => $taxes->get($account->public_id) === 'ust_ausgaben')->keys();
+        $expenses = $accounts->where('type', 'expense')->keys();
+        // Legacy VAT reclassifications without a document link require review.
+        if ($inputTax->isNotEmpty()) {
+            $unlinked = JournalEntry::where('tenant_id', $tenantId)->where('status', 'posted')
+                ->whereBetween('booking_date', [$from, $to])->whereNull('corrects_entry_id')
+                ->whereHas('lines', fn ($q) => $q->where('type', 'credit')->whereIn('account_id', $inputTax))
+                ->whereHas('lines', fn ($q) => $q->where('type', 'debit')->whereIn('account_id', $expenses))
+                ->whereDoesntHave('lines', fn ($q) => $q->whereNotIn('account_id', $inputTax->merge($expenses)->all()))
+                ->get(['id', 'description']);
+            foreach ($unlinked as $entry) {
+                $issues['euer_unlinked_correction'][] = '#'.$entry->id.' · '.$entry->description;
+            }
+        }
+
+        return $allocations;
+    }
+
+    private function correctedLines(Collection $lines, Collection $offsets, Collection $accounts, Collection $taxes, array &$trace, array &$issues): Collection
+    {
+        foreach ($offsets as $offset) {
+            if ($offset->lines->contains(fn ($line) => ! $this->isEuerAccount($accounts->get($line->account_id), $taxes))) {
+                $issues['euer_unlinked_correction'][] = '#'.$offset->id.' · '.$offset->description;
+
+                continue;
+            }
+            $trace['correction_ids'][] = $offset->id;
+            $lines = $lines->concat($offset->lines);
+        }
+
+        return $lines;
+    }
+
+    private function documentAllocations(Collection $lines, string $side, int $gross, int $paid, array $trace, Collection $offsets, Collection $accounts, Collection $taxes, array &$issues): array
+    {
+        if ($gross <= 0) {
+            return [];
+        }
+        $parts = $this->correctedLines($lines, $offsets, $accounts, $taxes, $trace, $issues)
+            ->groupBy('account_id')->map(fn (Collection $group) => $group->sum(
+                fn ($line) => $line->type === $side ? (int) $line->amount : -(int) $line->amount,
+            ))->filter();
+        $allocations = [];
+        $allocated = 0;
+        foreach ($parts as $accountId => $part) {
+            $share = $accountId === $parts->keys()->last() ? $paid - $allocated : (int) round($part * ($paid / $gross));
+            $allocated += $share;
+            $account = $accounts->get($accountId);
+            if ($share !== 0 && $this->isEuerAccount($account, $taxes)) {
+                $allocations[] = $this->allocation($account, $share, $trace);
+            }
+        }
+
+        return $allocations;
+    }
+
+    private function isEuerAccount(?object $account, Collection $taxes): bool
+    {
+        return $account !== null && (in_array($account->type, ['expense', 'revenue'], true) || $taxes->has($account->public_id));
+    }
+
+    private function trace(JournalEntry $entry, string $date, string $type, string $number, string $title): array
+    {
+        return ['date' => $date, 'document_type' => $type, 'document_number' => $number,
+            'document_title' => $title, 'journal_entry_id' => $entry->id, 'correction_ids' => []];
+    }
+
+    private function allocation(object $account, int $amount, array $trace): array
+    {
+        return $trace + ['account_code' => $account->code, 'account_name' => $account->name,
+            'account_public_id' => $account->public_id, 'account_type' => $account->type, 'amount' => $amount];
     }
 
     private function tenant(): Tenant

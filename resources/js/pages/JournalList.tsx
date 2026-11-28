@@ -35,7 +35,7 @@ interface JournalEntry {
     id: number;
     booking_date: string;
     description: string;
-    status: 'draft' | 'posted' | 'cancelled';
+    status: 'draft' | 'posted' | 'cancelled' | 'discarded';
     locked_at: string | null;
     journal_number?: string | null;
     lines?: JournalEntryLine[];
@@ -75,16 +75,23 @@ const statusLabels = {
     draft: 'Entwurf',
     posted: 'Gebucht',
     cancelled: 'Storniert',
+    discarded: 'Verworfen',
 };
 
 const statusVariants: Record<string, "default" | "secondary" | "destructive" | "outline" | "success" | "warning"> = {
     draft: 'warning',
     posted: 'success',
     cancelled: 'destructive',
+    discarded: 'secondary',
 };
 
 export function JournalList() {
     const { confirmAction, showNotice } = useAppDialogs();
+    const { data: currentUser } = useQuery<{ roles?: { name: string }[] }>({
+        queryKey: ['currentUser'],
+        queryFn: async () => (await axios.get('/api/user')).data.user,
+    });
+    const canDiscardDraft = currentUser?.roles?.some(({ name }) => name === 'owner' || name === 'buchhalter');
     const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'posted'>('all');
     const [searchQuery, setSearchQuery] = useState('');
     const { tenant } = useParams();
@@ -224,6 +231,22 @@ export function JournalList() {
             showNotice('❌ Fehler: ' + error.message);
         },
     });
+
+    const discardMutation = useMutation({
+        mutationFn: (id: number) => axios.post(`/api/bookings/${id}/discard`),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['bookings'] });
+            setSelectedBooking(null);
+            showNotice('Entwurf verworfen.');
+        },
+        onError: (error: any) => showNotice(error.response?.data?.error || error.message),
+    });
+
+    const handleDiscard = async (booking: JournalEntry) => {
+        if (await confirmAction(`Entwurf #${booking.id} „${booking.description}“ verwerfen?`, { label: 'Entwurf verwerfen', destructive: true })) {
+            discardMutation.mutate(booking.id);
+        }
+    };
 
     const handleLock = async (id: number) => {
         if (await confirmAction('⚠️ Buchung wirklich buchen?\n\nNach dem Buchen (GoBD-Konformität):\n- Buchung kann nicht mehr geändert werden\n- Nur Stornierung möglich', { label: 'Buchen' })) {
@@ -552,6 +575,12 @@ export function JournalList() {
                                                                 Buchen
                                                             </Button>
                                                         )}
+                                                        {canDiscardDraft && canLock && !booking.beleg && (
+                                                            <Button variant="ghost" size="sm" disabled={discardMutation.isPending}
+                                                                onClick={() => handleDiscard(booking)}>
+                                                                Entwurf verwerfen
+                                                            </Button>
+                                                        )}
                                                         {canReverse && (
                                                             <Button
                                                                 variant="ghost"
@@ -755,6 +784,12 @@ export function JournalList() {
                                     >
                                         <Lock className="w-4 h-4 mr-2" />
                                         Jetzt buchen
+                                    </Button>
+                                )}
+                                {canDiscardDraft && selectedBooking.status === 'draft' && !selectedBooking.beleg && (
+                                    <Button variant="outline" disabled={discardMutation.isPending}
+                                        onClick={() => handleDiscard(selectedBooking)}>
+                                        Entwurf verwerfen
                                     </Button>
                                 )}
                                 {selectedBooking.status === 'posted' && selectedBooking.locked_at && (

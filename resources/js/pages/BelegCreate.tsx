@@ -102,6 +102,7 @@ export function BelegCreate() {
     const [dueDate, setDueDate] = useState('');
     const [categoryAccountId, setCategoryAccountId] = useState<string>('');
     const [isPaid, setIsPaid] = useState(false);
+    const [directPaymentDate, setDirectPaymentDate] = useState('');
     const [paymentAccountId, setPaymentAccountId] = useState<string>('');
     const [selectedFile, setSelectedFile] = useState<File | null>(() => locationState?.scanFile || null);
     const [localPreviewUrl, setLocalPreviewUrl] = useState('');
@@ -222,6 +223,7 @@ export function BelegCreate() {
             setContactId(existingBeleg.contact_id?.toString() || '');
             setCategoryAccountId(existingBeleg.category_account_id?.toString() || '');
             setIsPaid(existingBeleg.is_paid || false);
+            setDirectPaymentDate(existingBeleg.direct_payment_date || '');
             setPaymentAccountId(existingBeleg.payment_account_id?.toString() || '');
             setNotes(existingBeleg.notes || '');
             setDueDate(existingBeleg.due_date?.split('T')[0] || '');
@@ -279,6 +281,7 @@ export function BelegCreate() {
         setAmount(parseFloat(gross.toFixed(2)));
         setTaxAmount(parseFloat(tax.toFixed(2)));
         setIsPaid(false);
+        setDirectPaymentDate('');
         setPaymentAccountId('');
         setNotes([
             'Aus Bankumsatz erstellt.',
@@ -419,6 +422,7 @@ export function BelegCreate() {
             project_id: projectId ? parseInt(projectId) : null,
             category_account_id: categoryAccountId ? parseInt(categoryAccountId) : null,
             is_paid: isPaid,
+            direct_payment_date: isPaid && directPaymentDate ? directPaymentDate : null,
             payment_account_id: isPaid && paymentAccountId ? parseInt(paymentAccountId) : null,
             notes: notes || null,
             due_date: dueDate || null,
@@ -961,6 +965,9 @@ export function BelegCreate() {
                                     <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
                                         Z.B. Bank, Kasse, PayPal
                                     </p>
+                                    <label className="mt-3 block text-sm font-medium" htmlFor="directPaymentDate">Zahlungsdatum</label>
+                                    <Input id="directPaymentDate" type="date" value={directPaymentDate}
+                                        onChange={(event) => setDirectPaymentDate(event.target.value)} required />
                                 </div>
                             )}
                         </CardContent>

@@ -908,6 +908,7 @@ class BackupImportService
                 'account_public_id' => ['accounts', 'account_id'],
             ],
             'journal_entries' => [
+                'corrects_entry_public_id' => ['journal_entries', 'corrects_entry_id'],
                 'user_public_id' => ['users', 'user_id'],
                 'contact_public_id' => ['contacts', 'contact_id'],
                 'beleg_public_id' => ['belege', 'beleg_id'],
@@ -1062,6 +1063,15 @@ class BackupImportService
         // sich in Summen aber ohnehin, nur das Label fehlt).
         if ($entityType === 'journal_entries' && ! array_key_exists('status', $data)) {
             $data['status'] = ! empty($data['locked_at']) ? 'posted' : 'draft';
+        }
+
+        // SPEC-14: Backups vor Einführung von direct_payment_date. Direktbelege
+        // wurden damals am Belegdatum gebucht und gezahlt - ohne diesen Nachtrag
+        // würde die EÜR importierte Direktbelege als "Zahlungsdatum fehlt" sperren.
+        if ($entityType === 'belege' && ! array_key_exists('direct_payment_date', $data)
+            && empty($data['contact_id']) && ! empty($data['is_paid'])
+            && ! empty($data['payment_account_id']) && ! empty($data['document_date'])) {
+            $data['direct_payment_date'] = \Carbon\Carbon::parse($data['document_date'])->toDateString();
         }
 
         // Handle deleted_at field properly

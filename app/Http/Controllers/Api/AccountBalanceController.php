@@ -13,10 +13,10 @@ class AccountBalanceController extends Controller
      */
     public function index(): JsonResponse
     {
-        $accounts = Account::with('journalEntryLines')->get();
+        $accounts = Account::all();
         
         $accountsWithBalances = $accounts->map(function ($account) {
-            $balance = $this->calculateBalance($account);
+            $balance = $account->ledgerBalance();
             
             return [
                 'id' => $account->id,
@@ -36,7 +36,7 @@ class AccountBalanceController extends Controller
      */
     public function show(Account $account): JsonResponse
     {
-        $balance = $this->calculateBalance($account);
+        $balance = $account->ledgerBalance();
         
         return response()->json([
             'id' => $account->id,
@@ -46,32 +46,6 @@ class AccountBalanceController extends Controller
             'balance' => $balance,
             'balance_formatted' => $this->formatCurrency($balance),
         ]);
-    }
-    
-    /**
-     * Calculate account balance from journal entry lines
-     * 
-     * Logic:
-     * - Asset/Expense: Debit increases, Credit decreases (Balance = Debit - Credit)
-     * - Liability/Equity/Revenue: Credit increases, Debit decreases (Balance = Credit - Debit)
-     */
-    private function calculateBalance(Account $account): int
-    {
-        $debitSum = $account->journalEntryLines()
-            ->where('type', 'debit')
-            ->sum('amount');
-            
-        $creditSum = $account->journalEntryLines()
-            ->where('type', 'credit')
-            ->sum('amount');
-        
-        // For asset and expense accounts: Debit - Credit
-        // For liability, equity, and revenue accounts: Credit - Debit
-        if (in_array($account->type, ['asset', 'expense'])) {
-            return $debitSum - $creditSum;
-        } else {
-            return $creditSum - $debitSum;
-        }
     }
     
     /**

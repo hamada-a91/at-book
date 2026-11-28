@@ -35,6 +35,8 @@ class BankReconciliationBackupRoundtripTest extends TestCase
             'amount' => $invoice->total,
             'currency' => 'EUR',
             'fingerprint' => sha1('bank-backup-'.$source->tenant->id),
+            'source_timestamp' => now()->format('Y-m-d').' 08:09:57',
+            'source_occurrence' => 2,
             'raw' => ['source' => 'test'],
         ]);
 
@@ -72,6 +74,8 @@ class BankReconciliationBackupRoundtripTest extends TestCase
         $this->assertSame($targetTenant->id, $restoredTransaction->tenant_id);
         $this->assertSame('matched', $restoredTransaction->status);
         $this->assertSame('invoice', $restoredTransaction->matched_type);
+        $this->assertSame($transaction->source_timestamp, $restoredTransaction->source_timestamp);
+        $this->assertSame(2, (int) $restoredTransaction->source_occurrence);
         $this->assertNotNull($restoredTransaction->matched_id);
         $this->assertSame($restoredTransaction->id, $restoredPayment->bank_transaction_id);
         $this->assertSame($source->accountExpense->code, $restoredRule->targetAccount->code);

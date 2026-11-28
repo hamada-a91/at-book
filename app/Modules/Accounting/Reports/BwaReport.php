@@ -26,7 +26,9 @@ class BwaReport
     {
         $tenant = $this->tenant();
         $formVersion = BwaMappingService::FORM_VERSION;
-        $mappingRows = $this->mappings->mappings($tenant, $formVersion);
+        $mappingRows = $this->mappings->mappings($tenant, $formVersion)->where('source_type', 'account')
+            ->groupBy('source_public_id')->filter(fn (Collection $group) => $group->count() === 1)
+            ->map(fn (Collection $group) => $group->first())->values();
 
         $periodSums = $this->accountSums($period, $period->from, $period->to);
         $yearToDateSums = $this->accountSums($period, $period->to->startOfYear(), $period->to);
@@ -45,13 +47,14 @@ class BwaReport
 
         $unmappedAccounts = $this->unmappedActiveAccounts($period, $mappingRows);
         $totals['unmapped_active_accounts'] = count($unmappedAccounts);
+        $totals['is_complete'] = $unmappedAccounts === [];
 
         $quality = $this->quality->safeAssess('bwa', $period, $totals);
         if ($unmappedAccounts !== []) {
             $quality['warnings'][] = [
                 'code' => 'bwa_unmapped_active_accounts',
                 'severity' => 'warning',
-                'message' => 'Aktive GuV-Konten mit Bewegung sind keiner BWA-Zeile zugeordnet.',
+                'message' => 'Betriebsergebnis unvollständig. Für aktive GuV-Konten fehlt eine eindeutige BWA-Zuordnung.',
                 'affected_count' => count($unmappedAccounts),
                 'drilldown' => $unmappedAccounts,
             ];
@@ -255,6 +258,9 @@ class BwaReport
                 'code' => $row->code,
                 'name' => $row->name,
                 'type' => $row->account_type,
+                'amount' => $row->account_type === 'revenue'
+                    ? (int) $row->credit - (int) $row->debit
+                    : (int) $row->debit - (int) $row->credit,
             ])
             ->values()
             ->all();

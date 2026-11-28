@@ -33,7 +33,13 @@ const bankAccountSchema = z.object({
     type: z.enum(['checking', 'savings', 'credit_card']),
     is_default: z.boolean().default(false),
     notes: z.string().optional(),
-});
+    statement_amount: z.string().regex(/^(?:-?\d{1,12}(?:[.,]\d{1,2})?)?$/, 'Betrag mit höchstens zwei Nachkommastellen eingeben').optional(),
+    statement_date: z.string().optional(),
+    statement_source: z.string().max(255).optional(),
+}).refine((data) => {
+    const fields = [data.statement_amount, data.statement_date, data.statement_source?.trim()];
+    return fields.every(Boolean) || !fields.some(Boolean);
+}, { path: ['statement_source'], message: 'Betrag, Stichtag und Quelle gemeinsam angeben.' });
 
 export type BankAccountFormValues = z.infer<typeof bankAccountSchema>;
 
@@ -57,12 +63,27 @@ export function BankAccountForm({ defaultValues, onSubmit, isSubmitting }: BankA
             type: defaultValues?.type || 'checking',
             is_default: defaultValues?.is_default || false,
             notes: defaultValues?.notes || '',
+            statement_amount: defaultValues?.statement_amount || '',
+            statement_date: defaultValues?.statement_date || '',
+            statement_source: defaultValues?.statement_source || '',
         },
     });
 
     return (
         <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                <fieldset className="space-y-2">
+                    <legend className="text-sm font-medium">Bestätigter Auszugssaldo (optional)</legend>
+                    {([['statement_amount', 'Saldo laut Auszug', 'text'], ['statement_date', 'Stichtag', 'date'], ['statement_source', 'Quelle laut Auszug', 'text']] as const).map(([name, label, type]) => (
+                        <FormField key={name} control={form.control} name={name} render={({ field }) => (
+                            <FormItem>
+                                <FormLabel>{label}</FormLabel>
+                                <FormControl><Input {...field} type={type} /></FormControl>
+                                <FormMessage />
+                            </FormItem>
+                        )} />
+                    ))}
+                </fieldset>
                 <FormField
                     control={form.control}
                     name="name"

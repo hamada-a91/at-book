@@ -71,8 +71,8 @@ class BwaMappingService
                     'form_version' => $formVersion,
                     'source_type' => 'account',
                     'source_public_id' => $account->public_id,
-                    'target_code' => $targetCode,
                 ], [
+                    'target_code' => $targetCode,
                     'value_type' => 'balance',
                     'sign' => 1,
                 ]);

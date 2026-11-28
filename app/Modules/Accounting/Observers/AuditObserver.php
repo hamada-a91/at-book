@@ -99,7 +99,7 @@ class AuditObserver
             // Original, ausschließlich 'status' dirty (siehe
             // JournalEntry::booted(), das exakt diese eine Änderung
             // zulässt) - eigener 'reversed'-Eintrag.
-            if (array_keys($changes) === ['status'] && ($changes['status'] ?? null) === 'cancelled') {
+            if (array_keys($changes) === ['status'] && in_array($changes['status'] ?? null, ['cancelled', 'discarded'], true)) {
                 return true;
             }
         }

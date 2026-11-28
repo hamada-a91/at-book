@@ -31,6 +31,7 @@ class JournalEntryTransformer extends BaseTransformer
             'user_public_id' => $this->getRelatedPublicId($model->user),
             'contact_public_id' => $this->getRelatedPublicId($model->contact),
             'beleg_public_id' => $this->getRelatedPublicId($model->beleg),
+            'corrects_entry_public_id' => $this->getRelatedPublicId($model->correctedEntry),
             'locked_at' => $this->formatDate($model->locked_at),
             'created_at' => $this->formatDate($model->created_at),
             'updated_at' => $this->formatDate($model->updated_at),

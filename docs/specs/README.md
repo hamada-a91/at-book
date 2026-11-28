@@ -18,6 +18,7 @@ Jede Datei ist eine eigenständig umsetzbare Spezifikation. Reihenfolge und Abh�
 | [SPEC-11B](SPEC-11B-ustva-elster-eric.md) | Zukunft: USt-VA automatisch via ELSTER/ERiC | Zukunft | 🔲 später |
 | [SPEC-12](SPEC-12-bankabgleich-import.md) | Bankabgleich: Kontoauszug-Import & Zuordnung | 3 (vor 09/10) | ✅ umgesetzt |
 | [SPEC-13](SPEC-13-offene-posten-teilzahlungen.md) | Offene Posten & Teilzahlungen (OPOS) | 3 (Fundament) | ✅ umgesetzt |
+| [SPEC-14](SPEC-14-finom-abgleich-und-berichtsfehler.md) | Finom-Abgleich, Entwürfe und Berichtsfehler | Fehlerkorrektur | ✅ lokal umgesetzt |
 
 Status-Pflege: 🔲 offen → 🔨 in Arbeit → ✅ fertig (bitte beim Abschließen aktualisieren).
 

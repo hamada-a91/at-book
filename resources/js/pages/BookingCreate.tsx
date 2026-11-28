@@ -86,6 +86,7 @@ interface BelegResponse {
 const bookingSchema = z.object({
     date: z.string().refine((val) => !isNaN(Date.parse(val)), 'Ungültiges Datum'),
     description: z.string().min(3, 'Beschreibung ist erforderlich'),
+    corrects_entry_id: z.string().regex(/^\d*$/, 'Buchungs-ID eingeben').optional(),
     contact_id: z.string().optional(),
     lines: z
         .array(
@@ -197,6 +198,7 @@ export function BookingCreate() {
         defaultValues: {
             date: new Date().toISOString().split('T')[0],
             description: '',
+            corrects_entry_id: '',
             contact_id: 'none',
             lines: [
                 { account_id: '', type: 'debit', amount: 0 },
@@ -394,6 +396,7 @@ export function BookingCreate() {
             const payload = {
                 date: data.date,
                 description: data.description,
+                corrects_entry_id: data.corrects_entry_id ? Number(data.corrects_entry_id) : null,
                 contact_id: data.contact_id === 'none' || !data.contact_id ? null : data.contact_id,
                 beleg_id: belegIdToUse,
                 lines: data.lines.map((line) => ({
@@ -1349,6 +1352,13 @@ export function BookingCreate() {
                                                     </FormItem>
                                                 )}
                                             />
+                                            <FormField control={form.control} name="corrects_entry_id" render={({ field }) => (
+                                                <FormItem>
+                                                    <FormLabel>Korrigierte Buchungs-ID (optional)</FormLabel>
+                                                    <FormControl><Input {...field} inputMode="numeric" /></FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )} />
                                         </div>
 
                                         {/* SPEC-08: Kostenzuordnung (Projekt / Kostenstelle) */}

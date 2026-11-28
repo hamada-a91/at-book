@@ -72,9 +72,14 @@ class EuerMappingService
 
             ['code' => '4909', 'target_code' => 'sonstige_ausgaben', 'value_type' => 'balance'],
             ['code' => '4910', 'target_code' => 'sonstige_ausgaben', 'value_type' => 'balance'],
+            ['code' => '4920', 'target_code' => 'sonstige_ausgaben', 'value_type' => 'balance'],
             ['code' => '4922', 'target_code' => 'sonstige_ausgaben', 'value_type' => 'balance'],
+            ['code' => '4930', 'target_code' => 'sonstige_ausgaben', 'value_type' => 'balance'],
             ['code' => '4950', 'target_code' => 'sonstige_ausgaben', 'value_type' => 'balance'],
             ['code' => '4957', 'target_code' => 'sonstige_ausgaben', 'value_type' => 'balance'],
+            ['code' => '4964', 'target_code' => 'sonstige_ausgaben', 'value_type' => 'balance'],
+            ['code' => '4970', 'target_code' => 'sonstige_ausgaben', 'value_type' => 'balance'],
+            ['code' => '4980', 'target_code' => 'sonstige_ausgaben', 'value_type' => 'balance'],
             ['code' => '7300', 'target_code' => 'sonstige_ausgaben', 'value_type' => 'balance'],
         ];
     }
@@ -100,8 +105,8 @@ class EuerMappingService
                 'form_version' => $formVersion,
                 'source_type' => 'account',
                 'source_public_id' => $account->public_id,
-                'target_code' => $default['target_code'],
             ], [
+                'target_code' => $default['target_code'],
                 'value_type' => $default['value_type'],
                 'sign' => 1,
             ]);

@@ -171,7 +171,8 @@ class EuerReportTest extends TestCase
             'document_number' => 'BAR-001',
             'document_type' => 'eingang',
             'title' => 'Direktkauf Bürobedarf',
-            'document_date' => '2026-02-15',
+            'document_date' => '2026-01-31',
+            'direct_payment_date' => '2026-02-02',
             'amount' => 11900,
             'tax_amount' => 1900,
             'contact_id' => null, // NO contact -> direct cash
@@ -191,8 +192,10 @@ class EuerReportTest extends TestCase
 
         $this->withHeaders($headers)->postJson("/api/belege/{$beleg->id}/book")->assertOk();
 
+        $this->withHeaders($headers)->getJson('/api/reports/euer?from_date=2026-01-01&to_date=2026-01-31')
+            ->assertOk()->assertJsonPath('totals.total_expense', 0);
         $response = $this->withHeaders($headers)
-            ->getJson('/api/reports/euer?from_date=2026-01-01&to_date=2026-07-31');
+            ->getJson('/api/reports/euer?from_date=2026-02-01&to_date=2026-02-28');
         $response->assertOk();
 
         // 11.90 EUR should be split: 10.00 EUR net + 1.90 EUR tax

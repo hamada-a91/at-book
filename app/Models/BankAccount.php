@@ -24,11 +24,16 @@ class BankAccount extends Model
         'is_default',
         'notes',
         'account_id',
+        'statement_balance',
+        'statement_date',
+        'statement_source',
     ];
 
     protected $casts = [
         'balance' => 'integer',
         'is_default' => 'boolean',
+        'statement_balance' => 'integer',
+        'statement_date' => 'date:Y-m-d',
     ];
 
     /**

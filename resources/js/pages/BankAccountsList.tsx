@@ -41,8 +41,12 @@ interface BankAccount {
     account_number: string | null;
     bank_code: string | null;
     currency: string;
-    balance: number;
-    balance_formatted: string;
+    balance: number | null;
+    balance_formatted: string | null;
+    statement_balance?: number | null;
+    statement_date?: string | null;
+    statement_source?: string | null;
+    import_movements?: { currency: string; from: string; to: string; net: number }[];
     formatted_iban: string;
     type: 'checking' | 'savings' | 'credit_card';
     is_default: boolean;
@@ -62,6 +66,30 @@ const accountTypeStyles: Record<string, string> = {
     savings: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800',
     credit_card: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400 border-purple-200 dark:border-purple-800',
 };
+
+function bankAccountPayload({ statement_amount, statement_date, statement_source, ...data }: BankAccountFormValues) {
+    const [euros, cents = ''] = (statement_amount || '').replace('-', '').split(/[.,]/);
+    const magnitude = Number(euros) * 100 + Number(cents.padEnd(2, '0'));
+    return { ...data, statement_balance: statement_amount ? (statement_amount.startsWith('-') ? -magnitude : magnitude) : null,
+        statement_date: statement_date || null, statement_source: statement_source?.trim() || null };
+}
+
+function BankStatementSummary({ account }: { account: BankAccount }) {
+    return <div className="space-y-1 text-xs text-muted-foreground">
+        {account.import_movements?.map((movement) => (
+            <p key={movement.currency}>
+                Importierte Bewegung {movement.from} bis {movement.to}: {new Intl.NumberFormat('de-DE', {
+                    style: 'currency', currency: movement.currency,
+                }).format(movement.net / 100)}. Anfangssaldo des Imports unbekannt.
+            </p>
+        ))}
+        {account.statement_balance != null && account.statement_date && account.statement_source && (
+            <p>Bestätigter Auszugssaldo am {account.statement_date}: {new Intl.NumberFormat('de-DE', {
+                style: 'currency', currency: account.currency,
+            }).format(account.statement_balance / 100)}. Quelle: {account.statement_source}.</p>
+        )}
+    </div>;
+}
 
 export function BankAccountsList() {
     const { showNotice } = useAppDialogs();
@@ -95,7 +123,7 @@ export function BankAccountsList() {
     const createMutation = useMutation({
         mutationFn: async (data: BankAccountFormValues) => {
             try {
-                const { data: newAccount } = await axios.post('/api/bank-accounts', data);
+                const { data: newAccount } = await axios.post('/api/bank-accounts', bankAccountPayload(data));
                 return newAccount;
             } catch (error: any) {
                 throw new Error(error.response?.data?.message || 'Fehler beim Erstellen');
@@ -114,7 +142,7 @@ export function BankAccountsList() {
         mutationFn: async (data: BankAccountFormValues) => {
             if (!editAccount) return;
             try {
-                const { data: updatedAccount } = await axios.put(`/api/bank-accounts/${editAccount.id}`, data);
+                const { data: updatedAccount } = await axios.put(`/api/bank-accounts/${editAccount.id}`, bankAccountPayload(data));
                 return updatedAccount;
             } catch (error: any) {
                 throw new Error('Fehler beim Aktualisieren');
@@ -286,10 +314,11 @@ export function BankAccountsList() {
                                 </div>
                                 <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
                                     <div>
-                                        <p className="text-xs text-slate-500 dark:text-slate-400">Saldo</p>
-                                        <p className={`text-lg font-bold ${account.balance >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                                            {account.balance_formatted}
+                                        <p className="text-xs text-slate-500 dark:text-slate-400">Buchsaldo</p>
+                                        <p className={`text-lg font-bold ${(account.balance ?? 0) >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                                            {account.balance_formatted ?? 'Kein Sachkonto'}
                                         </p>
+                                        <BankStatementSummary account={account} />
                                     </div>
                                     <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                                         {!account.is_default && (
@@ -440,6 +469,9 @@ export function BankAccountsList() {
                                 type: editAccount.type,
                                 is_default: editAccount.is_default,
                                 notes: editAccount.notes || '',
+                                statement_amount: editAccount.statement_balance == null ? '' : (editAccount.statement_balance / 100).toFixed(2),
+                                statement_date: editAccount.statement_date || '',
+                                statement_source: editAccount.statement_source || '',
                             }}
                             onSubmit={(data) => updateMutation.mutate(data)}
                             isSubmitting={updateMutation.isPending}
@@ -484,8 +516,9 @@ export function BankAccountsList() {
                                     <div>{viewAccount.currency}</div>
                                 </div>
                                 <div>
-                                    <label className="text-xs font-medium text-slate-500 dark:text-slate-400">Saldo</label>
-                                    <div className="font-bold">{viewAccount.balance_formatted}</div>
+                                    <label className="text-xs font-medium text-slate-500 dark:text-slate-400">Buchsaldo</label>
+                                    <div className="font-bold">{viewAccount.balance_formatted ?? 'Kein Sachkonto'}</div>
+                                    <BankStatementSummary account={viewAccount} />
                                 </div>
                                 {viewAccount.notes && (
                                     <div className="col-span-2">

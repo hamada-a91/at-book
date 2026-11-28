@@ -65,6 +65,13 @@ class BookingService
                 throw new Exception('Buchung erfordert einen angemeldeten Benutzer oder einen explizit übergebenen userId-Parameter (z.B. für Jobs).');
             }
 
+            $correctionId = $data['corrects_entry_id'] ?? null;
+            if ($correctionId && ! JournalEntry::whereKey($correctionId)
+                ->where('tenant_id', tenant()?->id)->where('status', 'posted')->whereNotNull('locked_at')
+                ->whereNull('corrects_entry_id')->where('booking_date', '<=', $data['date'])->exists()) {
+                throw new DomainException('Korrekturen müssen eine festgeschriebene Originalbuchung desselben Mandanten ab ihrem Buchungsdatum referenzieren.');
+            }
+
             // 2. Create Header
             $entry = JournalEntry::create([
                 'batch_id' => (string) Str::uuid(),
@@ -72,6 +79,7 @@ class BookingService
                 'description' => $data['description'],
                 'contact_id' => $data['contact_id'] ?? null,
                 'beleg_id' => $data['beleg_id'] ?? null,
+                'corrects_entry_id' => $correctionId,
                 'status' => 'draft',
                 'user_id' => $resolvedUserId,
             ]);
@@ -131,6 +139,36 @@ class BookingService
      */
     public function lockBooking(int $journalEntryId): JournalEntry
     {
+        return DB::transaction(fn () => $this->lockDraft(JournalEntry::query()->lockForUpdate()->findOrFail($journalEntryId)));
+    }
+
+    public function discardDraft(int $journalEntryId, int $tenantId): JournalEntry
+    {
+        return DB::transaction(function () use ($journalEntryId, $tenantId) {
+            $entry = JournalEntry::where('tenant_id', $tenantId)->lockForUpdate()->findOrFail($journalEntryId);
+
+            if ($entry->status === 'discarded') {
+                return $entry;
+            }
+            if ($entry->status !== 'draft' || $entry->locked_at || $entry->journal_number) {
+                throw new DomainException('Nur ungebuchte Entwürfe können verworfen werden.');
+            }
+            if ($entry->beleg_id || $entry->belege()->withTrashed()->exists()
+                || Invoice::where('journal_entry_id', $entry->id)->exists()
+                || Payment::where('journal_entry_id', $entry->id)->orWhere('reversal_journal_entry_id', $entry->id)->exists()
+                || BankTransaction::where('journal_entry_id', $entry->id)->exists()) {
+                throw new DomainException('Dieser Entwurf ist verknüpft. Bitte den Beleg, die Rechnung oder die Bankzuordnung öffnen.');
+            }
+
+            $entry->update(['status' => 'discarded']);
+            AuditLog::record($entry, 'discarded', ['status' => 'draft'], ['status' => 'discarded']);
+
+            return $entry;
+        });
+    }
+
+    private function lockDraft(JournalEntry $entry): JournalEntry
+    {
         // SPEC-03/3.3: findOrFail ohne explizites where('tenant_id', ...) ist hier
         // sicher, weil JournalEntry::BelongsToTenant einen Global Scope registriert,
         // der im HTTP-Kontext (tenant() gesetzt via SetTenantFromUser) automatisch
@@ -139,9 +177,7 @@ class BookingService
         // einer Console-Command aufgerufen, MUSS der Aufrufer vorher
         // app()->instance('currentTenant', $tenant) setzen, sonst greift der Scope
         // nicht (siehe CLAUDE.md Regel 6).
-        $entry = JournalEntry::findOrFail($journalEntryId);
-
-        if ($entry->locked_at) {
+        if ($entry->status !== 'draft' || $entry->locked_at) {
             throw new Exception('Booking is already locked/posted.');
         }
 
@@ -214,11 +250,12 @@ class BookingService
                 ->whereDate('booking_date', '<=', $untilDateNormalized->toDateString())
                 ->orderBy('booking_date')
                 ->orderBy('id')
+                ->lockForUpdate()
                 ->get();
 
             $count = 0;
             foreach ($drafts as $draft) {
-                $this->lockBooking($draft->id);
+                $this->lockDraft($draft);
                 $count++;
             }
 

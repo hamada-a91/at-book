@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\HasTenantScope;
 use App\Models\BankAccount;
+use App\Models\BankTransaction;
 use App\Modules\Accounting\Models\Account;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -24,14 +25,7 @@ class BankAccountController extends Controller
             ->orderBy('is_default', 'desc')
             ->orderBy('id', 'desc')
             ->get()
-            ->map(function ($account) {
-                $data = $account->toArray();
-                $data['balance_formatted'] = $account->balance_formatted;
-                $data['formatted_iban'] = $account->formatted_iban;
-                $data['sachkonto_code'] = $account->account?->code;
-                $data['sachkonto_name'] = $account->account?->name;
-                return $data;
-            });
+            ->map(fn (BankAccount $account) => $this->accountData($account));
 
         return response()->json($accounts);
     }
@@ -52,6 +46,7 @@ class BankAccountController extends Controller
             'type' => 'nullable|in:checking,savings,credit_card',
             'is_default' => 'nullable|boolean',
             'notes' => 'nullable|string',
+            ...$this->statementRules(),
         ]);
 
         $tenant = $this->getTenantOrFail();
@@ -105,7 +100,7 @@ class BankAccountController extends Controller
         $validated['account_id'] = $sachkonto->id;
         $account = BankAccount::create($validated);
 
-        return response()->json($account->load('account'), 201);
+        return response()->json($this->accountData($account->load('account')), 201);
     }
 
     /**
@@ -115,11 +110,7 @@ class BankAccountController extends Controller
     {
         $account = BankAccount::findOrFail($id);
         
-        $data = $account->toArray();
-        $data['balance_formatted'] = $account->balance_formatted;
-        $data['formatted_iban'] = $account->formatted_iban;
-
-        return response()->json($data);
+        return response()->json($this->accountData($account));
     }
 
     /**
@@ -140,11 +131,46 @@ class BankAccountController extends Controller
             'type' => 'nullable|in:checking,savings,credit_card',
             'is_default' => 'nullable|boolean',
             'notes' => 'nullable|string',
+            ...$this->statementRules(),
         ]);
 
         $account->update($validated);
 
-        return response()->json($account);
+        return response()->json($this->accountData($account));
+    }
+
+    private function statementRules(): array
+    {
+        return [
+            'statement_balance' => ['nullable', 'integer', 'required_with:statement_date,statement_source'],
+            'statement_date' => ['nullable', 'date_format:Y-m-d', 'required_with:statement_balance,statement_source'],
+            'statement_source' => ['nullable', 'string', 'max:255', 'required_with:statement_balance,statement_date'],
+        ];
+    }
+
+    private function accountData(BankAccount $account): array
+    {
+        $movements = BankTransaction::where('tenant_id', $account->tenant_id)
+            ->where('bank_account_id', $account->id)
+            ->selectRaw('currency, MIN(booking_date) AS date_from, MAX(booking_date) AS date_to, SUM(amount) AS net')
+            ->groupBy('currency')->orderBy('currency')->get()
+            ->map(fn (BankTransaction $row) => [
+                'currency' => $row->currency,
+                'from' => $row->date_from,
+                'to' => $row->date_to,
+                'net' => (int) $row->net,
+            ]);
+        $balance = $account->account?->ledgerBalance();
+
+        return [
+            ...$account->toArray(),
+            'balance' => $balance,
+            'balance_formatted' => $balance === null ? null : number_format($balance / 100, 2, ',', '.').' '.$account->currency,
+            'formatted_iban' => $account->formatted_iban,
+            'sachkonto_code' => $account->account?->code,
+            'sachkonto_name' => $account->account?->name,
+            'import_movements' => $movements,
+        ];
     }
 
     /**

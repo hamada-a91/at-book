@@ -35,10 +35,12 @@ class Beleg extends Model
         'due_date',
         'is_paid',
         'payment_account_id',
+        'direct_payment_date',
     ];
 
     protected $casts = [
         'document_date' => 'datetime:Y-m-d',
+        'direct_payment_date' => 'date:Y-m-d',
         'due_date' => 'datetime:Y-m-d',
         'is_paid' => 'boolean',
         'ocr_data' => 'array',

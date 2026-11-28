@@ -69,6 +69,7 @@ class BelegController extends Controller
             'document_type' => 'required|in:ausgang,eingang,offen,sonstige',
             'title' => 'required|string|max:255',
             'document_date' => 'required|date',
+            'direct_payment_date' => 'nullable|date_format:Y-m-d',
             'amount' => 'required|integer|min:0',
             'tax_amount' => 'nullable|integer|min:0',
             'contact_id' => ['nullable', new TenantExists('contacts')],
@@ -125,6 +126,7 @@ class BelegController extends Controller
                 'project_id' => $validated['project_id'] ?? null,
                 'category_account_id' => $validated['category_account_id'] ?? null,
                 'is_paid' => $validated['is_paid'] ?? false,
+                'direct_payment_date' => ! empty($validated['is_paid']) ? ($validated['direct_payment_date'] ?? null) : null,
                 'payment_account_id' => $validated['payment_account_id'] ?? null,
                 'notes' => $validated['notes'] ?? null,
                 'due_date' => $validated['due_date'] ?? null,
@@ -179,6 +181,7 @@ class BelegController extends Controller
             'document_type' => 'required|in:ausgang,eingang,offen,sonstige',
             'title' => 'required|string|max:255',
             'document_date' => 'required|date',
+            'direct_payment_date' => 'nullable|date_format:Y-m-d',
             'amount' => 'required|integer|min:0',
             'tax_amount' => 'nullable|integer|min:0',
             'contact_id' => ['nullable', new TenantExists('contacts')],
@@ -194,6 +197,9 @@ class BelegController extends Controller
             'due_date' => 'nullable|date',
         ]);
 
+        if (array_key_exists('is_paid', $validated) && ! $validated['is_paid']) {
+            $validated['direct_payment_date'] = null;
+        }
         $beleg->update($validated);
 
         return response()->json($beleg->load(['contact', 'journalEntry', 'categoryAccount', 'paymentAccount']));
@@ -251,7 +257,10 @@ class BelegController extends Controller
                 // createBooking() prüft das ohnehin nochmal (doppelte Absicherung), aber
                 // hier vermeiden wir unnötige Arbeit bei einer von vornherein unbuchbaren
                 // Belegdatum-Kombination.
-                app(BookingService::class)->assertPeriodOpen($beleg->document_date->format('Y-m-d'));
+                $bookingDate = ! $beleg->contact_id && $beleg->direct_payment_date
+                    ? $beleg->direct_payment_date->toDateString()
+                    : $beleg->document_date->toDateString();
+                app(BookingService::class)->assertPeriodOpen($bookingDate);
 
                 $lines = [];
 
@@ -284,6 +293,7 @@ class BelegController extends Controller
                 // separate Zahlungsbuchung (die Primärbuchung settlet bereits gegen
                 // die Kasse/Bank).
                 $isDirectCashBeleg = ! $beleg->contact;
+                $paymentDate = $beleg->direct_payment_date?->toDateString() ?? $beleg->document_date->toDateString();
 
                 if ($isDirectCashBeleg) {
                     if (! $beleg->is_paid || ! $beleg->payment_account_id) {
@@ -365,7 +375,7 @@ class BelegController extends Controller
 
                 $bookingService = app(BookingService::class);
                 $journalEntry = $bookingService->createBooking([
-                    'date' => $beleg->document_date->format('Y-m-d'),
+                    'date' => $bookingDate,
                     'description' => $beleg->title,
                     'contact_id' => $beleg->contact_id,
                     'lines' => $lines,
@@ -395,7 +405,7 @@ class BelegController extends Controller
                         }
 
                         $paymentJournalEntry = $bookingService->createBooking([
-                            'date' => $beleg->document_date->format('Y-m-d'),
+                            'date' => $paymentDate,
                             'description' => 'Zahlung: '.$beleg->title,
                             'contact_id' => $beleg->contact_id,
                             'lines' => $paymentLines,
@@ -412,7 +422,7 @@ class BelegController extends Controller
                         'payable_type' => 'beleg',
                         'payable_id' => $beleg->id,
                         'amount' => (int) $beleg->amount,
-                        'payment_date' => $beleg->document_date->format('Y-m-d'),
+                        'payment_date' => $paymentDate,
                         'payment_account_id' => $beleg->payment_account_id,
                         'journal_entry_id' => $paymentJournalEntry->id,
                         'discount_amount' => 0,

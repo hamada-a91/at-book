@@ -57,11 +57,11 @@ Route::middleware(['api', 'auth:api', \App\Http\Middleware\SetTenantFromUser::cl
         // Accounts
         Route::get('/accounts', [AccountController::class, 'index']);
         Route::post('/accounts', [AccountController::class, 'store']);
-        Route::get('/accounts/{id}', [AccountController::class, 'show']);
 
         // Account Balances
         Route::get('/accounts/balances', [AccountBalanceController::class, 'index']);
         Route::get('/accounts/{account}/balance', [AccountBalanceController::class, 'show']);
+        Route::get('/accounts/{id}', [AccountController::class, 'show'])->whereNumber('id');
 
         // Contacts
         Route::apiResource('contacts', ContactController::class);
@@ -172,6 +172,7 @@ Route::middleware(['api', 'auth:api', \App\Http\Middleware\SetTenantFromUser::cl
         Route::post('/bookings', [JournalEntryController::class, 'store']);
         Route::post('/bookings/{id}/lock', [JournalEntryController::class, 'lock']);
         Route::post('/bookings/{id}/reverse', [JournalEntryController::class, 'reverse']);
+        Route::post('/bookings/{id}/discard', [JournalEntryController::class, 'discard'])->middleware('role:owner|buchhalter,api');
         Route::patch('/bookings/{id}/dimensions', [JournalEntryController::class, 'updateDimensions']);
 
         // Audit-Log (SPEC-06)
