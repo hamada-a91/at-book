@@ -87,7 +87,7 @@ Deployment-Skript: `production-deploy.sh`; deutsche Anleitung: `DEPLOYMENT_GUIDE
 2. **`APP_DEBUG: 'true'` in Produktion** → muss `false` sein (Debug-Seiten leaken Konfiguration).
 3. Der gesamte Projektordner ist als Volume gemountet (`.:/var/www/html`) – kein echtes Immutable-Image-Deployment.
 4. Kein automatisches `migrate`/`config:cache` im Startprozess dokumentiert.
-5. Keine Backup-Strategie für das `db-data`-Volume (DB-Dumps) beschrieben.
+5. ~~Keine Backup-Strategie für das `db-data`-Volume~~ → erledigt: täglicher Cron mit `scripts/backup-db.sh` (siehe unten).
 
 ### Empfohlener Deploy-Ablauf (bis auf Weiteres manuell)
 
@@ -99,6 +99,16 @@ docker compose -f compose.production.yaml exec at-book php artisan migrate --for
 docker compose -f compose.production.yaml exec at-book php artisan config:cache route:cache view:cache
 docker compose -f compose.production.yaml exec at-book npm run build   # falls Assets nicht im Image
 ```
+
+### Tägliches Server-Backup (`scripts/backup-db.sh`)
+
+Sichert per Host-Cron die Datenbank (`pg_dump -Fc`, geprüft mit `pg_restore --list`) und `storage/app` (Belege, Logos; ohne die App-eigenen Backup-ZIPs) nach `~/backups/at-book`. Alte Backups werden erst nach einem erfolgreichen neuen Backup gelöscht; Aufbewahrung `RETENTION_DAYS` (Standard 3 Tage).
+
+```cron
+30 3 * * * bash /PFAD/ZU/at-book/scripts/backup-db.sh >> $HOME/backups/at-book-backup.log 2>&1
+```
+
+Die Backups liegen auf demselben Server – für echte Ausfallsicherheit zusätzlich extern kopieren (z.B. Hetzner Storage Box per `rsync`).
 
 ## Aufräum-Hinweis für das Repo
 
