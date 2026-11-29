@@ -213,6 +213,7 @@ class EuerReport
             ->pluck('target_code', 'source_public_id');
         $offsets = JournalEntry::where('tenant_id', $tenantId)->whereIn('status', JournalEntry::EFFECTIVE_STATUSES)
             ->whereNotNull('corrects_entry_id')->where('booking_date', '<=', $to)->with('lines')->get()->groupBy('corrects_entry_id');
+        $offsets = $this->resolveLegacyVatCorrections($tenantId, $from, $to, $accounts, $taxes, $offsets, $issues);
 
         $allocations = [];
         $payments = Payment::where('tenant_id', $tenantId)->whereNull('reversed_at')->whereBetween('payment_date', [$from, $to])->with('journalEntry')->get();
@@ -239,8 +240,8 @@ class EuerReport
         $directBelege = Beleg::where('tenant_id', $tenantId)->whereNull('contact_id')
             ->where('is_paid', true)->whereNotNull('payment_account_id')->whereIn('status', ['paid', 'booked'])
             ->whereDoesntHave('payments')->where(fn ($query) => $query
-                ->whereBetween('direct_payment_date', [$from, $to])->orWhere(fn ($legacy) => $legacy
-                    ->whereNull('direct_payment_date')->whereBetween('document_date', [$from, $to])))
+            ->whereBetween('direct_payment_date', [$from, $to])->orWhere(fn ($legacy) => $legacy
+            ->whereNull('direct_payment_date')->whereBetween('document_date', [$from, $to])))
             ->with('journalEntry.lines')->get();
         foreach ($directBelege as $beleg) {
             $entry = $beleg->journalEntry;
@@ -291,22 +292,106 @@ class EuerReport
             }
         }
 
+        return $allocations;
+    }
+
+    /**
+     * SONDERREGEL für Alt-Vorsteuerkorrekturen (SPEC-14, A4) – bewusst eng gehalten.
+     *
+     * Hintergrund: Vor SPEC-14 gab es kein Feld `corrects_entry_id`. Bei einem Tenant
+     * (Haufe/Lexware-Altdaten, Kleinunternehmer) wurde die Vorsteuer aus Eingangsbelegen
+     * per manueller Buchung "Vorsteuerkorrektur <Rechnungsreferenz> ..." auf Aufwand
+     * umgebucht (Soll Aufwand / Haben Vorsteuer). Diese Buchungen sind festgeschrieben
+     * und dürfen nach GoBD nicht nachträglich verknüpft werden. Ohne Verknüpfung würde
+     * die EÜR über `euer_unlinked_correction` gesperrt.
+     *
+     * Lösung: Die Zuordnung wird nur zur Laufzeit des Berichts hergestellt, das Journal
+     * bleibt unverändert. Die App selbst erzeugt solche Texte nicht – die Regel greift
+     * also nur bei genau diesem Altdatenmuster (Bedingungen siehe legacyVatOriginal()).
+     * Alles, was nicht eindeutig passt, bleibt wie bisher eine Prüfsperre.
+     *
+     * Der reguläre Weg für ALLE Tenants ist und bleibt: Korrektur stornieren und mit
+     * "Korrigierte Buchungs-ID" (corrects_entry_id) neu buchen. Diese Regel nicht auf
+     * weitere Textmuster ausweiten – besser wäre eine UI-Aktion "Korrektur verknüpfen".
+     * Test: FinomRequirementsTest::test_euer_resolves_only_unambiguous_legacy_vat_corrections
+     *
+     * @param  array<string, array<int, string>>  $issues
+     */
+    private function resolveLegacyVatCorrections(int $tenantId, string $from, string $to, Collection $accounts, Collection $taxes, Collection $offsets, array &$issues): Collection
+    {
         $inputTax = $accounts->filter(fn ($account) => $taxes->get($account->public_id) === 'ust_ausgaben')->keys();
+        if ($inputTax->isEmpty()) {
+            return $offsets;
+        }
+
         $expenses = $accounts->where('type', 'expense')->keys();
-        // Legacy VAT reclassifications without a document link require review.
-        if ($inputTax->isNotEmpty()) {
-            $unlinked = JournalEntry::where('tenant_id', $tenantId)->where('status', 'posted')
-                ->whereBetween('booking_date', [$from, $to])->whereNull('corrects_entry_id')
-                ->whereHas('lines', fn ($q) => $q->where('type', 'credit')->whereIn('account_id', $inputTax))
-                ->whereHas('lines', fn ($q) => $q->where('type', 'debit')->whereIn('account_id', $expenses))
-                ->whereDoesntHave('lines', fn ($q) => $q->whereNotIn('account_id', $inputTax->merge($expenses)->all()))
-                ->get(['id', 'description']);
-            foreach ($unlinked as $entry) {
+        $unlinked = JournalEntry::where('tenant_id', $tenantId)->where('status', 'posted')
+            ->where('booking_date', '<=', $to)->whereNull('corrects_entry_id')
+            ->whereHas('lines', fn ($q) => $q->where('type', 'credit')->whereIn('account_id', $inputTax))
+            ->whereHas('lines', fn ($q) => $q->where('type', 'debit')->whereIn('account_id', $expenses))
+            ->whereDoesntHave('lines', fn ($q) => $q->whereNotIn('account_id', $inputTax->merge($expenses)->all()))
+            ->with('lines')->get();
+
+        // Je Original höchstens eine Alt-Korrektur und nur, wenn es noch keine echte Verknüpfung gibt.
+        $candidates = $unlinked->groupBy(fn (JournalEntry $entry) => $this->legacyVatOriginal($entry, $tenantId, $inputTax, $expenses));
+        $resolved = collect();
+        foreach ($candidates as $originalId => $corrections) {
+            if ($originalId !== '' && $corrections->count() === 1 && ! $offsets->has($originalId)) {
+                $offsets->put($originalId, $corrections);
+                $resolved->push($corrections->first()->id);
+            }
+        }
+
+        foreach ($unlinked as $entry) {
+            if ($entry->booking_date->toDateString() >= $from && ! $resolved->contains($entry->id)) {
                 $issues['euer_unlinked_correction'][] = '#'.$entry->id.' · '.$entry->description;
             }
         }
 
-        return $allocations;
+        return $offsets;
+    }
+
+    /**
+     * Liefert die ID der Original-Buchung zu einer Alt-Vorsteuerkorrektur oder null.
+     * Alle Bedingungen müssen erfüllt sein, sonst null (= bleibt Prüfsperre):
+     *  - Korrektur festgeschrieben, Text beginnt mit "Vorsteuerkorrektur" und enthält
+     *    genau EINE Referenz (Buchstaben + mind. 6 Ziffern, z.B. LX2026020400001)
+     *  - genau zwei Zeilen: Soll Aufwandskonto / Haben Vorsteuerkonto, gleicher Betrag
+     *  - genau EIN Eingangsbeleg desselben Tenants enthält die Referenz exakt im Titel
+     *  - dessen Buchung ist gebucht, selbst keine Korrektur, nicht später datiert
+     *  - die Vorsteuer der Original-Buchung auf diesem Konto entspricht exakt dem
+     *    Korrekturbetrag (nur vollständige Umbuchungen, keine Teilbeträge)
+     * Mehrere Korrekturen auf dasselbe Original werden im Aufrufer ebenfalls gesperrt.
+     */
+    private function legacyVatOriginal(JournalEntry $correction, int $tenantId, Collection $inputTax, Collection $expenses): ?int
+    {
+        if (! $correction->locked_at || ! preg_match('/^Vorsteuerkorrektur\b/i', $correction->description)
+            || preg_match_all('/\b[a-z]*\d{6,}\b/i', $correction->description, $matches) !== 1
+            || $correction->lines->count() !== 2) {
+            return null;
+        }
+
+        $credit = $correction->lines->firstWhere('type', 'credit');
+        $debit = $correction->lines->firstWhere('type', 'debit');
+        if (! $credit || ! $debit || ! $inputTax->contains($credit->account_id)
+            || ! $expenses->contains($debit->account_id) || $credit->amount !== $debit->amount) {
+            return null;
+        }
+
+        $reference = $matches[0][0];
+        $exactReference = '/\b'.preg_quote($reference, '/').'\b/i';
+        $documents = Beleg::where('tenant_id', $tenantId)->where('document_type', 'eingang')
+            ->whereLike('title', '%'.$reference.'%')->with('journalEntry.lines')->get()
+            ->filter(fn (Beleg $beleg) => preg_match($exactReference, $beleg->title) === 1);
+        $original = $documents->count() === 1 ? $documents->first()->journalEntry : null;
+        if ($original?->status !== 'posted' || $original->tenant_id !== $tenantId || $original->id === $correction->id
+            || $original->corrects_entry_id !== null || $original->booking_date->gt($correction->booking_date)) {
+            return null;
+        }
+
+        $originalVat = $original->lines->where('account_id', $credit->account_id)->where('type', 'debit')->sum('amount');
+
+        return $originalVat === (int) $credit->amount ? $original->id : null;
     }
 
     private function correctedLines(Collection $lines, Collection $offsets, Collection $accounts, Collection $taxes, array &$trace, array &$issues): Collection

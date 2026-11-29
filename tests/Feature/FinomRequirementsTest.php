@@ -175,6 +175,54 @@ class FinomRequirementsTest extends TestCase
         $this->assertSame([$correction->id], $rows['sonstige_ausgaben']['herleitung'][0]['correction_ids']);
     }
 
+    public function test_euer_resolves_only_unambiguous_legacy_vat_corrections(): void
+    {
+        $data = TenantTestDataFactory::create('euer-legacy-vat');
+        $this->withToken(auth('api')->login($data->user));
+        $expense = Account::where('code', '4930')->firstOrFail();
+        $inputTax = Account::where('code', '1576')->firstOrFail();
+        $reference = 'lx2026020400001';
+        $data->beleg->update([
+            'title' => 'Lexware Office – '.$reference, 'document_date' => '2026-02-01',
+            'amount' => 1535, 'tax_amount' => 245, 'category_account_id' => $expense->id,
+        ]);
+        $this->postJson("/api/belege/{$data->beleg->id}/book")->assertOk();
+        $this->postJson("/api/belege/{$data->beleg->id}/payments", [
+            'amount' => 1535, 'payment_date' => '2026-02-06', 'payment_account_id' => $data->accountBank->id,
+        ])->assertCreated();
+
+        $postCorrection = fn (string $number, int $amount) => app(BookingService::class)->createBooking([
+            'date' => '2026-02-01', 'description' => 'Vorsteuerkorrektur Haufe '.$number.' – Kleinunternehmer',
+            'lines' => [
+                ['account_id' => $expense->id, 'type' => 'debit', 'amount' => $amount],
+                ['account_id' => $inputTax->id, 'type' => 'credit', 'amount' => $amount],
+            ],
+        ], autoLock: true);
+
+        $report = '/api/reports/euer?from_date=2026-02-01&to_date=2026-02-28';
+        $correction = $postCorrection(strtoupper($reference), 245);
+        $getReport = fn () => $this->getJson($report)->assertOk()->assertJsonPath('totals.total_expense', 1535);
+        $rows = fn ($response) => collect($response->json('data.rows'))->keyBy('zeile');
+        $blockers = fn ($response) => collect($response->json('quality.blocking_errors'))->firstWhere('code', 'euer_unlinked_correction');
+
+        $response = $getReport();
+        $this->assertNull($blockers($response));
+        $this->assertSame(0, $rows($response)['ust_ausgaben']['amount']);
+        $this->assertSame([$correction->id], $rows($response)['sonstige_ausgaben']['herleitung'][0]['correction_ids']);
+        $this->assertNull($correction->fresh()->corrects_entry_id);
+
+        $postCorrection($reference.'0', 245);
+        $postCorrection($reference, 244);
+        $response = $getReport();
+        $this->assertSame(2, $blockers($response)['affected_count']);
+        $this->assertSame(0, $rows($response)['ust_ausgaben']['amount']);
+
+        $postCorrection($reference, 245);
+        $response = $getReport();
+        $this->assertSame(4, $blockers($response)['affected_count']);
+        $this->assertSame(245, $rows($response)['ust_ausgaben']['amount']);
+    }
+
     public function test_migration_backfills_payment_date_of_legacy_direct_belege(): void
     {
         $data = TenantTestDataFactory::create('spec14-legacy-direct');
