@@ -30,6 +30,8 @@ interface CompanySetting {
     tax_type: 'kleinunternehmer' | 'umsatzsteuer_pflichtig';
     logo_path: string | null;
     module_inventory_enabled: boolean;
+    module_projects_enabled: boolean;
+    module_cost_centers_enabled: boolean;
 }
 
 const settingsSchema = z.object({
@@ -43,9 +45,29 @@ const settingsSchema = z.object({
     tax_number: z.string().optional(),
     tax_type: z.enum(['kleinunternehmer', 'umsatzsteuer_pflichtig']),
     module_inventory_enabled: z.boolean().optional(),
+    module_projects_enabled: z.boolean(),
+    module_cost_centers_enabled: z.boolean(),
 });
 
 type SettingsFormValues = z.infer<typeof settingsSchema>;
+
+const MODULE_OPTIONS = [
+    {
+        name: 'module_inventory_enabled',
+        label: 'Lagerverwaltung',
+        description: 'Produktbestände verfolgen und Lagerbewegungen dokumentieren.',
+    },
+    {
+        name: 'module_projects_enabled',
+        label: 'Projekte',
+        description: 'Projekte als Kostenträger in Belegen, Rechnungen und Buchungen zuordnen.',
+    },
+    {
+        name: 'module_cost_centers_enabled',
+        label: 'Kostenstellen und Kostenträger',
+        description: 'Kostenstellen und eigenständige Kostenträger im Menü Controlling verwalten.',
+    },
+] as const;
 
 const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
@@ -85,6 +107,8 @@ export function Settings() {
             tax_number: '',
             tax_type: 'kleinunternehmer',
             module_inventory_enabled: true,
+            module_projects_enabled: false,
+            module_cost_centers_enabled: false,
         },
     });
 
@@ -101,6 +125,8 @@ export function Settings() {
                 tax_number: settings.tax_number || '',
                 tax_type: settings.tax_type || 'kleinunternehmer',
                 module_inventory_enabled: settings.module_inventory_enabled !== undefined ? settings.module_inventory_enabled : true,
+                module_projects_enabled: settings.module_projects_enabled ?? false,
+                module_cost_centers_enabled: settings.module_cost_centers_enabled ?? false,
             });
             if (settings.logo_path) {
                 setLogoPreview(`/storage/${settings.logo_path}`);
@@ -632,26 +658,29 @@ export function Settings() {
                                     </div>
                                 </CardHeader>
                                 <CardContent className="space-y-6">
-                                    <FormField
-                                        control={form.control}
-                                        name="module_inventory_enabled"
-                                        render={({ field }) => (
-                                            <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4 bg-slate-50 dark:bg-slate-900">
-                                                <div className="space-y-0.5">
-                                                    <FormLabel className="text-base font-semibold">Lagerverwaltung</FormLabel>
-                                                    <FormDescription>
-                                                        Aktivieren Sie die Lagerverwaltung, um Produktbestände zu verfolgen und Lagerbewegungen zu dokumentieren
-                                                    </FormDescription>
-                                                </div>
-                                                <FormControl>
-                                                    <Switch
-                                                        checked={field.value}
-                                                        onCheckedChange={field.onChange}
-                                                    />
-                                                </FormControl>
-                                            </FormItem>
-                                        )}
-                                    />
+                                    {MODULE_OPTIONS.map(({ name, label, description }) => (
+                                        <FormField
+                                            key={name}
+                                            control={form.control}
+                                            name={name}
+                                            render={({ field }) => (
+                                                <FormItem className="flex flex-row items-center justify-between gap-4 space-y-0 rounded-lg border p-4 bg-slate-50 dark:bg-slate-900">
+                                                    <div className="space-y-0.5">
+                                                        <FormLabel className="text-base font-semibold">{label}</FormLabel>
+                                                        <FormDescription>{description}</FormDescription>
+                                                        <FormMessage />
+                                                    </div>
+                                                    <FormControl>
+                                                        <Switch
+                                                            className="shrink-0"
+                                                            checked={field.value}
+                                                            onCheckedChange={field.onChange}
+                                                        />
+                                                    </FormControl>
+                                                </FormItem>
+                                            )}
+                                        />
+                                    ))}
                                 </CardContent>
                             </Card>
 
