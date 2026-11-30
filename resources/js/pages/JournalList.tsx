@@ -513,6 +513,7 @@ export function JournalList() {
                                         <TableHead className="w-[80px] font-semibold text-slate-600 dark:text-slate-300">ID</TableHead>
                                         <TableHead className="font-semibold text-slate-600 dark:text-slate-300">Datum</TableHead>
                                         <TableHead className="font-semibold text-slate-600 dark:text-slate-300">Beschreibung</TableHead>
+                                        <TableHead scope="col" className="text-right font-semibold text-slate-600 dark:text-slate-300">Betrag</TableHead>
                                         <TableHead className="font-semibold text-slate-600 dark:text-slate-300">Status</TableHead>
                                         <TableHead className="font-semibold text-slate-600 dark:text-slate-300">Zeilen</TableHead>
                                         <TableHead className="text-right font-semibold text-slate-600 dark:text-slate-300">Aktionen</TableHead>
@@ -522,6 +523,12 @@ export function JournalList() {
                                     {bookingsList.map((booking) => {
                                         const canReverse = booking.status === 'posted' && booking.locked_at;
                                         const canLock = booking.status === 'draft';
+                                        const accountCodes = { debit: new Set<string>(), credit: new Set<string>() };
+                                        for (const line of booking.lines ?? []) {
+                                            if (line.account?.code) {
+                                                accountCodes[line.type].add(line.account.code);
+                                            }
+                                        }
 
                                         return (
                                             <TableRow
@@ -540,6 +547,15 @@ export function JournalList() {
                                                 </TableCell>
                                                 <TableCell className="text-slate-900 dark:text-slate-100 font-medium">
                                                     {booking.description}
+                                                    {(accountCodes.debit.size > 0 || accountCodes.credit.size > 0) && (
+                                                        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs font-normal text-slate-600 dark:text-slate-400">
+                                                            {accountCodes.debit.size > 0 && <span>Soll {Array.from(accountCodes.debit).join(', ')}</span>}
+                                                            {accountCodes.credit.size > 0 && <span>Haben {Array.from(accountCodes.credit).join(', ')}</span>}
+                                                        </div>
+                                                    )}
+                                                </TableCell>
+                                                <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                                                    {booking.lines?.length ? formatCurrency(calculateAmount(booking.lines)) : '—'}
                                                 </TableCell>
                                                 <TableCell>
                                                     <Badge variant={statusVariants[booking.status]} className="shadow-sm">
