@@ -1074,6 +1074,10 @@ class BackupImportService
             $data['direct_payment_date'] = \Carbon\Carbon::parse($data['document_date'])->toDateString();
         }
 
+        if ($entityType === 'invoice_lines') {
+            $data['notes'] ??= null;
+        }
+
         // Handle deleted_at field properly
         if (array_key_exists('deleted_at', $data)) {
             if ($data['deleted_at'] === null || $data['deleted_at'] === '' || $data['deleted_at'] === 'null') {

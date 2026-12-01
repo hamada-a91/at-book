@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import axios from '@/lib/axios';
 import { Check, ChevronsUpDown, Search, Package } from 'lucide-react';
@@ -34,9 +34,10 @@ interface ProductSelectorProps {
     value?: number | null;
     onChange: (product: Product | null) => void;
     typeFilter?: 'goods' | 'service' | null;
+    allowClear?: boolean;
 }
 
-export function ProductSelector({ value, onChange, typeFilter = null }: ProductSelectorProps) {
+export function ProductSelector({ value, onChange, typeFilter = null, allowClear = false }: ProductSelectorProps) {
     const [open, setOpen] = useState(false);
     const [search, setSearch] = useState('');
 
@@ -117,6 +118,20 @@ export function ProductSelector({ value, onChange, typeFilter = null }: ProductS
 
                 {/* Product List */}
                 <div className="max-h-[300px] overflow-y-auto p-1">
+                    {allowClear && value != null && (
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            className="mb-1 w-full justify-start text-slate-600 dark:text-slate-300"
+                            onClick={() => {
+                                onChange(null);
+                                setOpen(false);
+                                setSearch('');
+                            }}
+                        >
+                            Kein Produkt (Freitext)
+                        </Button>
+                    )}
                     {filteredProducts.length === 0 ? (
                         <div className="py-6 text-center text-sm text-slate-500">
                             Kein Produkt gefunden.

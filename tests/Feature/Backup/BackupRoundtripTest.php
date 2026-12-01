@@ -140,6 +140,7 @@ class BackupRoundtripTest extends TestCase
         // SPEC-05 (Teil B): books_locked_until VOR dem Export setzen, um zu prüfen,
         // dass die Periodensperre den Roundtrip überlebt (CompanySettingTransformer).
         $dataA->companySetting->update(['books_locked_until' => now()->subDays(20)->toDateString()]);
+        $dataA->invoice->lines()->firstOrFail()->update(['notes' => "Erste Ergänzung\nZweiter Absatz"]);
 
         // SPEC-11A-R TEIL 5: ReportExport in Tenant A erzeugen, um Roundtrip explizit zu verifizieren
         \App\Models\ReportExport::create([
@@ -291,6 +292,7 @@ class BackupRoundtripTest extends TestCase
             $this->assertNotNull($importedLine, "invoice_line '{$originalLine->description}' muss unter der importierten Rechnung wiederauftauchen.");
             $this->assertSame($originalLine->line_total, $importedLine->line_total);
             $this->assertSame($originalLine->unit_price, $importedLine->unit_price);
+            $this->assertSame($originalLine->notes, $importedLine->notes);
         }
 
         // Rechnung -> Kontakt-Verknüpfung korrekt neu gemappt (stabiler Schlüssel: E-Mail)

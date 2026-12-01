@@ -34,6 +34,7 @@ class InvoiceLineTransformer extends BaseTransformer
             'cost_center_public_id' => $this->getRelatedPublicId($model->costCenter),
             'cost_object_public_id' => $this->getRelatedPublicId($model->costObject),
             'description' => $model->description,
+            'notes' => $model->notes,
             'quantity' => $this->formatDecimal($model->quantity),
             'unit' => $model->unit,
             'unit_price' => $this->formatDecimal($model->unit_price),

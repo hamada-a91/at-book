@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\InvoiceLine;
 use App\Rules\TenantExists;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -31,8 +32,10 @@ class StoreInvoiceRequest extends FormRequest
             'footer_note' => 'nullable|string',
             'lines' => 'required|array|min:1',
             'lines.*.product_id' => ['nullable', new TenantExists('products')],
-            'lines.*.description' => 'required|string',
+            'lines.*.description' => 'required|string|max:255',
+            'lines.*.notes' => ['nullable', 'string', 'max:'.InvoiceLine::NOTES_MAX_LENGTH],
             'lines.*.quantity' => 'required|numeric|min:0',
+            'lines.*.unit' => 'nullable|string|max:255',
             'lines.*.unit_price' => 'required|integer',
             'lines.*.tax_rate' => 'required|numeric|min:0',
             'lines.*.account_id' => ['required', new TenantExists('accounts')],

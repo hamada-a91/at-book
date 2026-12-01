@@ -6,10 +6,14 @@ use App\Http\Controllers\Concerns\HasTenantScope;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\BookInvoiceRequest;
 use App\Http\Requests\StoreInvoiceRequest;
+use App\Models\CompanySetting;
 use App\Models\Invoice;
+use App\Models\InvoiceLine;
 use App\Modules\Accounting\Services\InvoiceBookingService;
 use App\Rules\TenantExists;
 use App\Services\NumberSequenceService;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Barryvdh\DomPDF\PDF as PdfDocument;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -87,6 +91,7 @@ class InvoiceController extends Controller
                 $invoice->lines()->create([
                     'product_id' => $line['product_id'] ?? null,
                     'description' => $line['description'],
+                    'notes' => $line['notes'] ?? null,
                     'quantity' => $line['quantity'],
                     'unit' => $line['unit'] ?? 'Stück',
                     'unit_price' => $line['unit_price'],
@@ -216,11 +221,12 @@ class InvoiceController extends Controller
             'intro_text' => 'nullable|string',
             'payment_terms' => 'nullable|string',
             'footer_note' => 'nullable|string',
-            'lines' => 'required|array',
+            'lines' => 'required|array|min:1',
             'lines.*.product_id' => ['nullable', new TenantExists('products')],
-            'lines.*.description' => 'required|string',
+            'lines.*.description' => 'required|string|max:255',
+            'lines.*.notes' => ['nullable', 'string', 'max:'.InvoiceLine::NOTES_MAX_LENGTH],
             'lines.*.quantity' => 'required|numeric|min:0',
-            'lines.*.unit' => 'required|string',
+            'lines.*.unit' => 'nullable|string|max:255',
             'lines.*.unit_price' => 'required|integer',
             'lines.*.tax_rate' => 'required|numeric|min:0',
             'lines.*.account_id' => ['required', new TenantExists('accounts')],
@@ -241,38 +247,39 @@ class InvoiceController extends Controller
         }
         $total = $subtotal + $taxTotal;
 
-        // Update invoice
-        $invoice->update([
-            'contact_id' => $validated['contact_id'],
-            'project_id' => $validated['project_id'] ?? null,
-            'invoice_date' => $validated['invoice_date'],
-            'due_date' => $validated['due_date'],
-            'subtotal' => $subtotal,
-            'tax_total' => $taxTotal,
-            'total' => $total,
-            'intro_text' => $validated['intro_text'] ?? 'Unsere Lieferungen/Leistungen stellen wir Ihnen wie folgt in Rechnung.',
-            'payment_terms' => $validated['payment_terms'] ?? 'Zahlbar sofort, rein netto',
-            'footer_note' => $validated['footer_note'] ?? 'Vielen Dank für die gute Zusammenarbeit.',
-        ]);
-
-        // Delete old lines and create new ones
-        $invoice->lines()->delete();
-
-        foreach ($validated['lines'] as $line) {
-            $lineTotal = (int) round($line['quantity'] * $line['unit_price']);
-            $invoice->lines()->create([
-                'product_id' => $line['product_id'] ?? null,
-                'description' => $line['description'],
-                'quantity' => $line['quantity'],
-                'unit' => $line['unit'],
-                'unit_price' => $line['unit_price'],
-                'tax_rate' => $line['tax_rate'],
-                'line_total' => $lineTotal,
-                'account_id' => $line['account_id'],
-                'cost_center_id' => $line['cost_center_id'] ?? null,
-                'cost_object_id' => $line['cost_object_id'] ?? null,
+        DB::transaction(function () use ($invoice, $validated, $subtotal, $taxTotal, $total) {
+            $invoice->update([
+                'contact_id' => $validated['contact_id'],
+                'project_id' => $validated['project_id'] ?? null,
+                'invoice_date' => $validated['invoice_date'],
+                'due_date' => $validated['due_date'],
+                'subtotal' => $subtotal,
+                'tax_total' => $taxTotal,
+                'total' => $total,
+                'intro_text' => $validated['intro_text'] ?? 'Unsere Lieferungen/Leistungen stellen wir Ihnen wie folgt in Rechnung.',
+                'payment_terms' => $validated['payment_terms'] ?? 'Zahlbar sofort, rein netto',
+                'footer_note' => $validated['footer_note'] ?? 'Vielen Dank für die gute Zusammenarbeit.',
             ]);
-        }
+
+            $invoice->lines()->delete();
+
+            foreach ($validated['lines'] as $line) {
+                $lineTotal = (int) round($line['quantity'] * $line['unit_price']);
+                $invoice->lines()->create([
+                    'product_id' => $line['product_id'] ?? null,
+                    'description' => $line['description'],
+                    'notes' => $line['notes'] ?? null,
+                    'quantity' => $line['quantity'],
+                    'unit' => $line['unit'] ?? 'Stück',
+                    'unit_price' => $line['unit_price'],
+                    'tax_rate' => $line['tax_rate'],
+                    'line_total' => $lineTotal,
+                    'account_id' => $line['account_id'],
+                    'cost_center_id' => $line['cost_center_id'] ?? null,
+                    'cost_object_id' => $line['cost_object_id'] ?? null,
+                ]);
+            }
+        });
 
         return response()->json($invoice->load(['contact', 'lines']));
     }
@@ -299,27 +306,16 @@ class InvoiceController extends Controller
             'signature' => 'nullable|string',
         ]);
 
-        // Load relations needed for PDF
-        $invoice->load(['contact', 'lines.account']);
-        $settings = \App\Models\CompanySetting::first();
+        $pdf = $this->invoicePdf($invoice);
 
-        // Generate PDF
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('invoices.pdf', [
-            'invoice' => $invoice,
-            'settings' => $settings,
-        ])->setPaper('a4');
-
-        // Save PDF temporarily
-        $pdfPath = storage_path("app/temp/invoice-{$invoice->invoice_number}.pdf");
-
-        // Ensure directory exists
-        if (! is_dir(storage_path('app/temp'))) {
-            mkdir(storage_path('app/temp'), 0755, true);
+        // Invoice numbers are only unique within a tenant.
+        $pdfPath = tempnam(sys_get_temp_dir(), 'atbook-invoice-');
+        if ($pdfPath === false) {
+            return response()->json(['error' => 'Die PDF-Datei konnte nicht vorbereitet werden.'], 500);
         }
 
-        $pdf->save($pdfPath);
-
         try {
+            $pdf->save($pdfPath);
             // Create and send the mailable
             $mail = new \App\Mail\SendDocumentMail(
                 $validated['subject'],
@@ -343,24 +339,18 @@ class InvoiceController extends Controller
                 $invoice->update(['status' => 'sent']);
             }
 
-            // Clean up temp file
-            if (file_exists($pdfPath)) {
-                unlink($pdfPath);
-            }
-
             return response()->json([
                 'message' => 'Rechnung erfolgreich versendet',
                 'invoice' => $invoice->fresh(['contact', 'lines']),
             ]);
         } catch (\Exception $e) {
-            // Clean up temp file on error
-            if (file_exists($pdfPath)) {
-                unlink($pdfPath);
-            }
-
             return response()->json([
                 'error' => 'Fehler beim Senden der E-Mail: '.$e->getMessage(),
             ], 500);
+        } finally {
+            if (is_file($pdfPath)) {
+                unlink($pdfPath);
+            }
         }
     }
 
@@ -372,14 +362,27 @@ class InvoiceController extends Controller
         $tenant = $this->getTenantOrFail();
         $invoice = Invoice::where('tenant_id', $tenant->id)->findOrFail($id);
 
-        $invoice->load(['contact', 'lines.account']);
-        $settings = \App\Models\CompanySetting::first();
+        return $this->invoicePdf($invoice)->download("Rechnung-{$invoice->invoice_number}.pdf");
+    }
 
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('invoices.pdf', [
-            'invoice' => $invoice,
+    private function invoicePdf(Invoice $invoice): PdfDocument
+    {
+        $settings = CompanySetting::where('tenant_id', $invoice->tenant_id)->first();
+        $pdf = Pdf::loadView('invoices.pdf', [
+            'invoice' => $invoice->load(['contact', 'lines']),
             'settings' => $settings,
         ])->setPaper('a4');
 
-        return $pdf->download("Rechnung-{$invoice->invoice_number}.pdf");
+        $pdf->render();
+        $dompdf = $pdf->getDomPDF();
+        $dompdf->getCanvas()->page_script(static function (int $pageNumber, int $pageCount, $canvas, $fontMetrics): void {
+            $text = "Seite {$pageNumber} von {$pageCount}";
+            $font = $fontMetrics->getFont('DejaVu Sans');
+            $size = 7.5;
+            $width = $fontMetrics->getTextWidth($text, $font, $size);
+            $canvas->text($canvas->get_width() - 46 - $width, 816, $text, $font, $size, [0.32, 0.38, 0.46]);
+        });
+
+        return $pdf;
     }
 }

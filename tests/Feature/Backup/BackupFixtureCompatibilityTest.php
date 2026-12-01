@@ -68,6 +68,13 @@ class BackupFixtureCompatibilityTest extends TestCase
         // Cents->Euro-Umrechnung), z.B. "137900.00" für 137900 Cent.
         $this->assertSame((int) round((float) $invoiceRow['total']), $invoice->total);
 
+        $legacyLines = collect($export['data']['invoice_lines'])->where('invoice_public_id', $invoiceRow['public_id']);
+        $this->assertNotEmpty($legacyLines);
+        foreach ($legacyLines as $line) {
+            $this->assertArrayNotHasKey('notes', $line);
+        }
+        $this->assertSame(array_fill(0, $legacyLines->count(), null), $invoice->lines()->pluck('notes')->all());
+
         $journalCount = JournalEntry::withoutGlobalScopes()->where('tenant_id', $tenant->id)->count();
         $this->assertSame(count($export['data']['journal_entries'] ?? []), $journalCount);
     }

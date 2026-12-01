@@ -30,6 +30,7 @@ interface Account {
 interface InvoiceLine {
     product_id?: number | null;
     description: string;
+    notes: string;
     quantity: number;
     unit: string;
     unit_price: number;
@@ -63,6 +64,17 @@ const TAX_ACCOUNT_MAP: Record<number, string> = {
     0: '8100',  // Erlöse steuerfrei
 };
 
+const formatInvoiceLines = (lines: InvoiceLine[]) => lines.map((line) => ({
+    product_id: line.product_id || null,
+    description: line.description,
+    notes: line.notes.trim() || null,
+    quantity: line.quantity,
+    unit: line.unit,
+    unit_price: Math.round(line.unit_price * 100),
+    tax_rate: line.tax_rate,
+    account_id: parseInt(line.account_id),
+}));
+
 export function InvoiceCreate() {
     const { showNotice } = useAppDialogs();
     const navigate = useNavigate();
@@ -91,12 +103,12 @@ export function InvoiceCreate() {
     const [paymentTerms, setPaymentTerms] = useState('Zahlbar sofort, rein netto');
     const [footerNote, setFooterNote] = useState('Vielen Dank für die gute Zusammenarbeit.');
     const [lines, setLines] = useState<InvoiceLine[]>([
-        { product_id: null, description: '', quantity: 1, unit: 'Stück', unit_price: 0, tax_rate: 19, account_id: '' },
+        { product_id: null, description: '', notes: '', quantity: 1, unit: 'Stück', unit_price: 0, tax_rate: 19, account_id: '' },
     ]);
 
     // Address change dialog state
     const [addressDialogOpen, setAddressDialogOpen] = useState(false);
-    const [pendingSubmitData, setPendingSubmitData] = useState<any>(null);
+    const [pendingSubmitData, setPendingSubmitData] = useState<{ contactId: number; formattedLines: ReturnType<typeof formatInvoiceLines> } | null>(null);
 
     // Preview mode state - show preview before final save
     const [showPreview, setShowPreview] = useState(false);
@@ -165,7 +177,7 @@ export function InvoiceCreate() {
                     // Try to find the right account based on tax rate
                     let accountId = '';
                     if (accounts && accounts.length > 0) {
-                        const taxRate = parseFloat(line.tax_rate) || 19;
+                        const taxRate = Number(line.tax_rate ?? 19);
                         const accountCode = TAX_ACCOUNT_MAP[taxRate] || TAX_ACCOUNT_MAP[19];
                         let account = accounts.find(a => a.code === accountCode);
                         if (!account) {
@@ -179,10 +191,11 @@ export function InvoiceCreate() {
                     return {
                         product_id: line.product_id || null,
                         description: line.description,
-                        quantity: parseFloat(line.quantity) || 1,
+                        notes: '',
+                        quantity: Number(line.quantity ?? 1),
                         unit: line.unit || 'Stück',
                         unit_price: (line.unit_price / 100) || 0,
-                        tax_rate: parseFloat(line.tax_rate) || 19,
+                        tax_rate: Number(line.tax_rate ?? 19),
                         account_id: accountId,
                     };
                 }));
@@ -193,17 +206,22 @@ export function InvoiceCreate() {
     useEffect(() => {
         if (!sourceBankTransaction || isEditMode || fromOrderId) return;
         const gross = Math.abs(sourceBankTransaction.amount) / 100;
-        const taxRate = lines[0]?.tax_rate || 19;
+        const taxRate = lines[0]?.tax_rate ?? 19;
         const net = gross / (1 + taxRate / 100);
         setCustomerName(sourceBankTransaction.counterparty || '');
         setInvoiceDate(sourceBankTransaction.booking_date?.split('T')[0] || new Date().toISOString().split('T')[0]);
         setDueDate(sourceBankTransaction.booking_date?.split('T')[0] || new Date().toISOString().split('T')[0]);
         setIntroText('Unsere Lieferungen/Leistungen stellen wir Ihnen wie folgt in Rechnung.');
         setPaymentTerms('Zahlung per Bankumsatz importiert');
-        setFooterNote(sourceBankTransaction.purpose || '');
+        setFooterNote('');
+        const purpose = Array.from(sourceBankTransaction.purpose?.trim() ?? '');
+        const counterparty = Array.from(sourceBankTransaction.counterparty?.trim() ?? '').slice(0, 120).join('');
+        const bankTitle = counterparty ? `Bankumsatz: ${counterparty}` : 'Bankumsatz';
+        const useNotes = purpose.length > 255;
         setLines([{
             product_id: null,
-            description: sourceBankTransaction.purpose || sourceBankTransaction.counterparty || 'Bankumsatz',
+            description: !useNotes && purpose.length > 0 ? purpose.join('') : bankTitle,
+            notes: useNotes ? purpose.slice(0, 2000).join('') : '',
             quantity: 1,
             unit: 'Pauschal',
             unit_price: parseFloat(net.toFixed(2)),
@@ -228,10 +246,11 @@ export function InvoiceCreate() {
                 setLines(existingInvoice.lines.map((line: any) => ({
                     product_id: line.product_id || null,
                     description: line.description,
-                    quantity: parseFloat(line.quantity) || 1,
+                    notes: line.notes ?? '',
+                    quantity: Number(line.quantity ?? 1),
                     unit: line.unit || 'Stück',
                     unit_price: (line.unit_price / 100) || 0, // Convert from cents
-                    tax_rate: parseFloat(line.tax_rate) || 19,
+                    tax_rate: Number(line.tax_rate ?? 19),
                     account_id: line.account_id?.toString() || '',
                 })));
             }
@@ -284,6 +303,9 @@ export function InvoiceCreate() {
                 }
             }
             navigate(`/${tenant}/invoices/${data.id}/preview`);
+        },
+        onError: (error: Error) => {
+            showNotice(error.message || 'Fehler beim Speichern');
         },
     });
 
@@ -366,6 +388,7 @@ export function InvoiceCreate() {
         setLines([...lines, {
             product_id: null,
             description: '',
+            notes: '',
             quantity: 1,
             unit: 'Stück',
             unit_price: 0,
@@ -385,15 +408,16 @@ export function InvoiceCreate() {
     };
 
     const handleProductSelect = (index: number, product: Product | null) => {
-        console.log('handleProductSelect called with:', product);
+        const newLines = [...lines];
+
         if (!product) {
+            newLines[index] = {
+                ...newLines[index],
+                product_id: null,
+            };
+            setLines(newLines);
             return;
         }
-        if (!product.id) {
-            console.error('CRITICAL: Selected product has no ID:', product);
-        }
-
-        const newLines = [...lines];
 
         // Auto-fill fields from product
         newLines[index] = {
@@ -445,21 +469,9 @@ export function InvoiceCreate() {
 
             if (addressChanged && !pendingSubmitData) {
                 // Store pending data and show dialog
-                console.log('Updating pendingSubmitData with lines:', lines);
                 setPendingSubmitData({
                     contactId,
-                    formattedLines: lines.map((line) => {
-                        console.log('Mapping line:', line, 'Product ID:', line.product_id);
-                        return {
-                            product_id: line.product_id || null,
-                            description: line.description,
-                            quantity: parseFloat(line.quantity.toString()),
-                            unit: line.unit,
-                            unit_price: Math.round(parseFloat(line.unit_price.toString()) * 100),
-                            tax_rate: parseFloat(line.tax_rate.toString()),
-                            account_id: parseInt(line.account_id),
-                        };
-                    }),
+                    formattedLines: formatInvoiceLines(lines),
                 });
                 setAddressDialogOpen(true);
                 return;
@@ -478,15 +490,7 @@ export function InvoiceCreate() {
             }
         }
 
-        const formattedLines = pendingSubmitData?.formattedLines || lines.map((line) => ({
-            product_id: line.product_id || null,
-            description: line.description,
-            quantity: parseFloat(line.quantity.toString()),
-            unit: line.unit,
-            unit_price: Math.round(parseFloat(line.unit_price.toString()) * 100),
-            tax_rate: parseFloat(line.tax_rate.toString()),
-            account_id: parseInt(line.account_id),
-        }));
+        const formattedLines = pendingSubmitData?.formattedLines ?? formatInvoiceLines(lines);
 
         // Clear pending data
         setPendingSubmitData(null);
@@ -641,11 +645,11 @@ export function InvoiceCreate() {
                                         <Euro className="w-4 h-4" />
                                         Positionen
                                     </h3>
-                                    <div className="border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
+                                    <div className="border border-slate-200 dark:border-slate-700 rounded-lg overflow-x-auto">
                                         <table className="w-full text-sm">
                                             <thead className="bg-slate-50 dark:bg-slate-800">
                                                 <tr>
-                                                    <th className="px-4 py-3 text-left font-medium text-slate-600 dark:text-slate-300">Beschreibung</th>
+                                                    <th className="px-4 py-3 text-left font-medium text-slate-600 dark:text-slate-300">Bezeichnung</th>
                                                     <th className="px-4 py-3 text-right font-medium text-slate-600 dark:text-slate-300">Menge</th>
                                                     <th className="px-4 py-3 text-left font-medium text-slate-600 dark:text-slate-300">Einheit</th>
                                                     <th className="px-4 py-3 text-right font-medium text-slate-600 dark:text-slate-300">Einzelpreis</th>
@@ -656,7 +660,12 @@ export function InvoiceCreate() {
                                             <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                                                 {lines.map((line, idx) => (
                                                     <tr key={idx}>
-                                                        <td className="px-4 py-3 text-slate-900 dark:text-slate-100">{line.description}</td>
+                                                        <td className="px-4 py-3 text-slate-900 dark:text-slate-100">
+                                                            {line.description}
+                                                            {line.notes.trim() && (
+                                                                <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-600 dark:text-slate-400">{line.notes.trim()}</p>
+                                                            )}
+                                                        </td>
                                                         <td className="px-4 py-3 text-right text-slate-700 dark:text-slate-300">{line.quantity}</td>
                                                         <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{line.unit}</td>
                                                         <td className="px-4 py-3 text-right text-slate-700 dark:text-slate-300">{formatCurrency(line.unit_price)}</td>
@@ -918,17 +927,28 @@ export function InvoiceCreate() {
                                                 key={index}
                                                 className="grid grid-cols-12 gap-4 p-4 bg-slate-50/50 dark:bg-slate-800/50 rounded-lg border border-slate-100 dark:border-slate-800"
                                             >
-                                                <div className="col-span-12 md:col-span-4">
+                                                <div className="col-span-12 md:col-span-3">
                                                     <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
-                                                        Produkt *
+                                                        Produkt
                                                     </label>
                                                     <ProductSelector
                                                         value={line.product_id}
                                                         onChange={(product) => handleProductSelect(index, product)}
+                                                        allowClear
                                                     />
-                                                    {line.description && line.product_id && (
-                                                        <p className="text-xs text-gray-500 mt-1">{line.description}</p>
-                                                    )}
+                                                    <div className="mt-2">
+                                                        <label htmlFor={`invoice-line-title-${index}`} className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+                                                            Bezeichnung *
+                                                        </label>
+                                                        <Input
+                                                            id={`invoice-line-title-${index}`}
+                                                            value={line.description}
+                                                            onChange={(e) => updateLine(index, 'description', e.target.value)}
+                                                            maxLength={255}
+                                                            required
+                                                            className="bg-white dark:bg-slate-950"
+                                                        />
+                                                    </div>
                                                 </div>
                                                 <div className="col-span-6 md:col-span-1">
                                                     <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -1017,6 +1037,19 @@ export function InvoiceCreate() {
                                                         </Button>
                                                     )}
                                                 </div>
+                                                <div className="col-span-12">
+                                                    <label htmlFor={`invoice-line-notes-${index}`} className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+                                                        Beschreibung (optional)
+                                                    </label>
+                                                    <Textarea
+                                                        id={`invoice-line-notes-${index}`}
+                                                        value={line.notes}
+                                                        onChange={(e) => updateLine(index, 'notes', e.target.value)}
+                                                        maxLength={2000}
+                                                        rows={2}
+                                                        className="bg-white dark:bg-slate-950"
+                                                    />
+                                                </div>
                                             </div>
                                         ))}
                                     </div>
@@ -1092,7 +1125,7 @@ export function InvoiceCreate() {
                                             if (canShowPreview()) {
                                                 setShowPreview(true);
                                             } else {
-                                                showNotice('Bitte füllen Sie alle Pflichtfelder aus (Kunde, Beschreibung, Konto).');
+                                                showNotice('Bitte füllen Sie alle Pflichtfelder aus (Kunde, Bezeichnung, Konto).');
                                             }
                                         }}
                                         className="gap-2 shadow-lg shadow-indigo-100/20 hover:shadow-indigo-200/30 transition-all duration-300 bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-700 hover:to-cyan-700"

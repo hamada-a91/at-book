@@ -2,195 +2,198 @@
 <html lang="de">
 <head>
     <meta charset="UTF-8">
-    <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
-    <title>Rechnung {{$invoice->invoice_number}}</title>
+    <title>Rechnung {{ $invoice->invoice_number }}</title>
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: 'DejaVu Sans', sans-serif; font-size: 11pt; color: #333; }
-        .container { padding: 40px; }
-        .header { display: flex; justify-content: space-between; margin-bottom: 40px; }
-        .header h1 { font-size: 24pt; margin-bottom: 10px; }
-        .header-logo { max-height: 80px; max-width: 200px; }
-        .invoice-info { text-align: right; }
-        .invoice-info div { margin-bottom: 5px; }
-        .addresses { display: flex; justify-content: space-between; margin-bottom: 30px; }
-        .address { width: 48%; }
-        .sender { font-size: 8pt; color: #666; margin-bottom: 10px; }
-        .recipient { font-weight: bold; border-bottom: 1px solid #000; padding-bottom: 15px; }
-        .intro { margin-bottom: 20px; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-        th { text-align: left; padding: 8px; border-bottom: 2px solid #000; }
-        td { padding: 8px; border-bottom: 1px solid #ddd; }
-        .text-right { text-align: right; }
-        .text-center { text-align: center; }
-        .totals { float: right; width: 300px; }
-        .totals div { display: flex; justify-content: space-between; margin-bottom: 8px; }
-        .totals .total { font-weight: bold; border-top: 2px solid #000; padding-top: 8px; font-size: 12pt; }
-        .footer-text { margin-top: 40px; }
-        .company-footer { margin-top: 60px; padding-top: 20px; border-top: 1px solid #ccc; font-size: 9pt; color: #666; }
-        .company-footer table { border: none; margin: 0; }
-        .company-footer td { border: none; padding: 2px 0; vertical-align: top; }
+        @page { margin: 42pt 46pt 52pt; }
+        body { margin: 0; font-family: 'DejaVu Sans', sans-serif; font-size: 9.5pt; line-height: 1.45; color: #172737; }
+        table { width: 100%; border-collapse: collapse; }
+        p { margin: 0; }
+        .number { text-align: right; white-space: nowrap; }
+        .muted { color: #526174; }
+        .text { white-space: pre-wrap; word-wrap: break-word; }
+
+        .masthead { table-layout: fixed; border-bottom: 2pt solid #193e5b; }
+        .masthead td { vertical-align: middle; padding: 0 0 14pt; }
+        .masthead h1 { margin: 0; font-size: 29pt; line-height: 1.1; font-weight: bold; }
+        .invoice-number { margin-top: 5pt; font-size: 11pt; color: #365870; }
+        .brand { text-align: right; font-size: 14pt; font-weight: bold; }
+        .brand img { max-width: 138pt; max-height: 65pt; }
+
+        .document-details { table-layout: fixed; margin: 21pt 0 24pt; }
+        .document-details > tbody > tr > td { vertical-align: top; }
+        .address { width: 57%; padding: 0 18pt 0 0; word-wrap: break-word; }
+        .sender { margin-bottom: 9pt; color: #526174; font-size: 7.5pt; }
+        .recipient { font-size: 10pt; }
+        .recipient strong { font-size: 11pt; }
+        .metadata { width: 43%; }
+        .metadata th, .metadata td { text-align: left; padding: 3pt 0; font-size: 8.5pt; }
+        .metadata th { color: #526174; font-weight: normal; }
+        .metadata td { text-align: right; font-weight: bold; }
+        .intro { margin: 0 0 15pt; }
+
+        .items { table-layout: fixed; }
+        .items thead { display: table-header-group; }
+        .items th { padding: 7pt 6pt; text-align: left; font-size: 8pt; color: #253e53; background: #eaf0f5; border-bottom: 1pt solid #b9c8d4; }
+        .items td { padding: 9pt 6pt 8pt; vertical-align: top; }
+        .items th.number, .items td.number { text-align: right; }
+        .items .position td { border-top: 0.6pt solid #d5dfe7; }
+        .items .item-name { font-size: 9.5pt; font-weight: bold; }
+        .items .item-note { margin-top: 3pt; color: #526174; font-size: 8.5pt; }
+        .items .continuation td { padding-top: 1pt; padding-bottom: 4pt; }
+        .items .continuation .item-note { margin-top: 0; }
+        .items .line-total { font-weight: bold; }
+
+        .totals { width: 56%; margin: 13pt 0 0 auto; page-break-inside: avoid; }
+        .totals th, .totals td { padding: 5pt 8pt; text-align: left; font-weight: normal; }
+        .totals td.number { text-align: right; }
+        .totals .total th, .totals .total td { padding-top: 8pt; padding-bottom: 8pt; background: #eaf0f5; border-top: 1pt solid #193e5b; font-size: 11pt; font-weight: bold; }
+        .terms { margin-top: 21pt; }
+        .terms p + p { margin-top: 6pt; }
+
+        .company-footer { margin-top: 28pt; page-break-inside: avoid; border-top: 0.6pt solid #b9c8d4; color: #526174; font-size: 8pt; }
+        .company-footer table { table-layout: fixed; }
+        .company-footer td { width: 33.3%; padding: 7pt 9pt 0 0; vertical-align: top; word-wrap: break-word; }
     </style>
 </head>
 <body>
-    <div class="container">
-        <!-- Header -->
-        <div class="header">
-            <div>
-                @if($settings->logo_path)
-                    <img src="{{ storage_path('app/public/' . $settings->logo_path) }}" alt="Logo" class="header-logo">
-                @elseif($settings->company_name)
-                    <h1>{{ $settings->company_name }}</h1>
-                @endif
-            </div>
-            <div class="invoice-info">
-                <h2 style="font-size: 20pt;">Rechnung</h2>
-                <div><strong>Rechnungsnr.:</strong> {{ $invoice->invoice_number }}</div>
-                <div><strong>Kundennr.:</strong> {{ $invoice->contact->id }}</div>
-                <div><strong>Datum:</strong> {{ $invoice->invoice_date->format('d.m.Y') }}</div>
-                <div><strong>Fällig am:</strong> {{ $invoice->due_date->format('d.m.Y') }}</div>
-            </div>
-        </div>
+    @php
+        $sender = implode(' · ', array_filter([
+            $settings?->company_name,
+            $settings?->street,
+            trim(($settings?->zip ?? '').' '.($settings?->city ?? '')),
+        ]));
+        $logo = $settings?->logo_path ? storage_path('app/public/'.$settings->logo_path) : null;
+        $currency = static fn ($cents) => number_format($cents / 100, 2, ',', '.').' €';
+    @endphp
 
-        <!-- Addresses -->
-        <div class="addresses">
-            <div class="address">
-                @if($settings->company_name || $settings->street)
-                    <div class="sender">{{ $settings->company_name }}{{ $settings->company_name && $settings->street ? ', ' : '' }}{{ $settings->street }}{{ $settings->zip || $settings->city ? ', ' : '' }}{{ $settings->zip }} {{ $settings->city }}</div>
+    <table class="masthead">
+        <tr>
+            <td>
+                <h1>Rechnung</h1>
+                <p class="invoice-number">{{ $invoice->invoice_number }}</p>
+            </td>
+            <td class="brand">
+                @if($logo && is_file($logo))
+                    <img src="{{ $logo }}" alt="{{ $settings->company_name }}">
+                @else
+                    {{ $settings?->company_name }}
                 @endif
+            </td>
+        </tr>
+    </table>
+
+    <table class="document-details">
+        <tr>
+            <td class="address">
+                @if($sender !== '')<p class="sender">{{ $sender }}</p>@endif
                 <div class="recipient">
-                    <div style="font-weight: bold;">{{ $invoice->contact->name }}</div>
-                    @if($invoice->contact->address)
-                        <div>{!! nl2br(e($invoice->contact->address)) !!}</div>
+                    <strong>{{ $invoice->contact?->name }}</strong>
+                    @if($invoice->contact?->address)
+                        <p class="text">{{ $invoice->contact->address }}</p>
                     @endif
                 </div>
-            </div>
-            <div class="address text-right">
-                @if($settings->company_name)
-                    <div>{{ $settings->company_name }}</div>
-                @endif
-                @if($settings->street)
-                    <div>{{ $settings->street }}</div>
-                @endif
-                @if($settings->zip || $settings->city)
-                    <div>{{ $settings->zip }} {{ $settings->city }}</div>
-                @endif
-                @if($settings->phone)
-                    <div>Tel.: {{ $settings->phone }}</div>
-                @endif
-                @if($settings->email)
-                    <div>{{ $settings->email }}</div>
-                @endif
-            </div>
-        </div>
+            </td>
+            <td class="metadata">
+                <table>
+                    <tr><th>Rechnungsdatum</th><td>{{ $invoice->invoice_date?->format('d.m.Y') }}</td></tr>
+                    @if($invoice->due_date)
+                        <tr><th>Fällig am</th><td>{{ $invoice->due_date->format('d.m.Y') }}</td></tr>
+                    @endif
+                    @if($invoice->contact)
+                        <tr><th>Kundennummer</th><td>{{ $invoice->contact->id }}</td></tr>
+                    @endif
+                </table>
+            </td>
+        </tr>
+    </table>
 
-        <!-- Intro -->
-        @if($invoice->intro_text)
-            <div class="intro">
-                <p>{{ $invoice->intro_text }}</p>
-            </div>
-        @endif
+    @if($invoice->intro_text)
+        <p class="intro text">{{ $invoice->intro_text }}</p>
+    @endif
 
-        <!-- Table -->
-        <table>
-            <thead>
-                <tr>
-                    <th>Pos.</th>
-                    <th>Bezeichnung</th>
-                    <th class="text-right">Menge</th>
-                    <th class="text-center">Einheit</th>
-                    <th class="text-right">Einzel €</th>
-                    <th class="text-right">Gesamt €</th>
+    <table class="items">
+        <thead>
+            <tr>
+                <th style="width: 6%">Pos.</th>
+                <th style="width: 43%">Artikel / Leistung</th>
+                <th style="width: 9%" class="number">Menge</th>
+                <th style="width: 13%">Einheit</th>
+                <th style="width: 14%" class="number">Einzel netto</th>
+                <th style="width: 15%" class="number">Gesamt netto</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach($invoice->lines as $index => $line)
+                @php
+                    // Dompdf can break between table rows, but not inside a cell.
+                    $noteRows = \App\Models\InvoiceLine::splitNotesForPdf($line->notes);
+                @endphp
+                <tr class="position">
+                    <td class="muted">{{ $index + 1 }}</td>
+                    <td>
+                        <p class="item-name text">{{ $line->description }}</p>
+                        @if(isset($noteRows[0]))
+                            <p class="item-note text">{{ $noteRows[0] }}</p>
+                        @endif
+                    </td>
+                    <td class="number">{{ rtrim(rtrim(number_format($line->quantity, 2, ',', '.'), '0'), ',') }}</td>
+                    <td class="text">{{ $line->unit }}</td>
+                    <td class="number">{{ $currency($line->unit_price) }}</td>
+                    <td class="number line-total">{{ $currency($line->line_total) }}</td>
                 </tr>
-            </thead>
-            <tbody>
-                @foreach($invoice->lines as $index => $line)
-                    <tr>
-                        <td>{{ $index + 1 }}</td>
-                        <td>
-                            <strong>{{ $line->description }}</strong>
-                        </td>
-                        <td class="text-right">{{ number_format($line->quantity, 2, ',', '.') }}</td>
-                        <td class="text-center">{{ $line->unit }}</td>
-                        <td class="text-right">{{ number_format($line->unit_price / 100, 2, ',', '.') }}</td>
-                        <td class="text-right">{{ number_format($line->line_total / 100, 2, ',', '.') }}</td>
+                @foreach(array_slice($noteRows, 1) as $text)
+                    <tr class="continuation">
+                        <td></td>
+                        <td><p class="item-note text">{{ $text }}</p></td>
+                        <td colspan="4"></td>
                     </tr>
                 @endforeach
-            </tbody>
-        </table>
-
-        <!-- Totals -->
-        <div class="totals">
-            <div>
-                <span>Zwischensumme (netto)</span>
-                <span>{{ number_format($invoice->subtotal / 100, 2, ',', '.') }} €</span>
-            </div>
-            @php
-                $taxRates = $invoice->lines->groupBy('tax_rate');
-            @endphp
-            @foreach($taxRates as $taxRate => $lines)
-                @if($taxRate > 0)
-                    @php
-                        $taxAmount = $lines->sum(function($line) {
-                            return round($line->line_total * ($line->tax_rate / 100));
-                        });
-                    @endphp
-                    <div>
-                        <span>Umsatzsteuer {{ number_format($taxRate, 0) }}%</span>
-                        <span>{{ number_format($taxAmount / 100, 2, ',', '.') }} €</span>
-                    </div>
-                @endif
             @endforeach
-            <div class="total">
-                <span>Gesamtbetrag</span>
-                <span>{{ number_format($invoice->total / 100, 2, ',', '.') }} €</span>
-            </div>
-        </div>
-        <div style="clear: both;"></div>
+        </tbody>
+    </table>
 
-        <!-- Footer Text -->
-        @if($invoice->payment_terms || $invoice->footer_note)
-            <div class="footer-text">
-                @if($invoice->payment_terms)
-                    <p><strong>{{ $invoice->payment_terms }}</strong></p>
-                @endif
-                @if($invoice->footer_note)
-                    <p>{{ $invoice->footer_note }}</p>
-                @endif
-            </div>
-        @endif
-
-        <!-- Company Footer -->
-        <div class="company-footer">
-            <table width="100%">
+    <table class="totals">
+        <tr><th>Zwischensumme netto</th><td class="number">{{ $currency($invoice->subtotal) }}</td></tr>
+        @foreach($invoice->lines->groupBy('tax_rate')->sortKeys() as $rate => $lines)
+            @if($rate > 0)
                 <tr>
-                    <td width="33%">
-                        @if($settings->company_name)
-                            <div><strong>{{ $settings->company_name }}</strong></div>
-                        @endif
-                        @if($settings->street)
-                            <div>{{ $settings->street }}</div>
-                        @endif
-                        @if($settings->zip || $settings->city)
-                            <div>{{ $settings->zip }} {{ $settings->city }}</div>
-                        @endif
+                    <th>Umsatzsteuer {{ rtrim(rtrim(number_format($rate, 2, ',', '.'), '0'), ',') }} %</th>
+                    <td class="number">{{ $currency($lines->sum(fn ($line) => (int) round($line->line_total * ($rate / 100)))) }}</td>
+                </tr>
+            @endif
+        @endforeach
+        <tr class="total"><th>Gesamtbetrag</th><td class="number">{{ $currency($invoice->total) }}</td></tr>
+    </table>
+
+    @if($invoice->payment_terms || $invoice->footer_note)
+        <div class="terms">
+            @if($invoice->payment_terms)
+                <p class="text"><strong>{{ $invoice->payment_terms }}</strong></p>
+            @endif
+            @if($invoice->footer_note)
+                <p class="text">{{ $invoice->footer_note }}</p>
+            @endif
+        </div>
+    @endif
+    @if($sender !== '' || $settings?->email || $settings?->phone || $settings?->tax_number)
+        <footer class="company-footer">
+            <table>
+                <tr>
+                    <td>
+                        @if($settings?->company_name)<strong>{{ $settings->company_name }}</strong><br>@endif
+                        @if($settings?->street){{ $settings->street }}<br>@endif
+                        {{ $settings?->zip }} {{ $settings?->city }}
                     </td>
-                    <td width="34%" class="text-center">
-                        @if($settings->tax_number)
-                            <div>Steuernummer: {{ $settings->tax_number }}</div>
-                        @endif
+                    <td>
+                        @if($settings?->email){{ $settings->email }}<br>@endif
+                        @if($settings?->phone){{ $settings->phone }}@endif
                     </td>
-                    <td width="33%" class="text-right">
-                        @if($settings->email)
-                            <div>{{ $settings->email }}</div>
-                        @endif
-                        @if($settings->phone)
-                            <div>Tel.: {{ $settings->phone }}</div>
-                        @endif
+                    <td>
+                        @if($settings?->tax_number)Steuernummer: {{ $settings->tax_number }}@endif
                     </td>
                 </tr>
             </table>
-        </div>
-    </div>
+        </footer>
+    @endif
 </body>
 </html>

@@ -38,6 +38,7 @@ interface Invoice {
     lines: Array<{
         id?: number;
         description: string;
+        notes?: string | null;
         quantity: number;
         unit: string;
         unit_price: number;
@@ -394,16 +395,19 @@ export function InvoicePreview() {
                             <div className="space-y-4">
                                 {invoice.lines.map((line, index) => (
                                     <div key={line.id || index} className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-lg">
-                                        <div className="flex justify-between items-start">
-                                            <div className="flex-1">
+                                        <div className="flex justify-between items-start gap-4">
+                                            <div className="min-w-0 flex-1">
                                                 <p className="font-medium text-slate-900 dark:text-slate-100">
                                                     {line.description}
                                                 </p>
+                                                {line.notes && (
+                                                    <p className="my-1 whitespace-pre-wrap break-words text-sm text-slate-600 dark:text-slate-400">{line.notes}</p>
+                                                )}
                                                 <p className="text-sm text-slate-500 dark:text-slate-400">
                                                     {line.quantity} {line.unit} × {formatCurrency(line.unit_price)} | USt. {line.tax_rate}%
                                                 </p>
                                             </div>
-                                            <div className="text-right">
+                                            <div className="text-right shrink-0">
                                                 <p className="font-semibold text-slate-900 dark:text-slate-100">
                                                     {formatCurrency(line.line_total)}
                                                 </p>
